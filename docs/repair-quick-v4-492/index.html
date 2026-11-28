@@ -656,18 +656,18 @@ html:has(.video-record-controls:not([hidden])),body:has(.video-record-controls:n
  position:absolute!important;inset:0!important;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;margin:0!important;border-radius:0!important;object-fit:cover!important;object-position:center;background:#000!important
 }
 .video-record-controls:not([hidden])>.photo-note{
- position:absolute;top:0;left:0;right:0;margin:0;padding:calc(14px + env(safe-area-inset-top,0px)) 16px 26px;color:#fff;background:linear-gradient(rgba(0,0,0,.72),transparent);font-size:14px;font-weight:650;text-align:center;z-index:1;pointer-events:none
+ position:absolute;top:0;left:0;right:0;margin:0;padding:calc(12px + env(safe-area-inset-top,0px)) 16px 24px;color:#fff;background:linear-gradient(rgba(0,0,0,.72),transparent);font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;text-align:center;z-index:1;pointer-events:none
 }
 .video-record-controls:not([hidden])>button{
  position:absolute;z-index:2;margin:0!important;min-height:48px;box-sizing:border-box;font-size:16px;touch-action:manipulation
 }
 .video-record-controls:not([hidden])>button:nth-of-type(1){
- left:50%;bottom:calc(28px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);width:76px!important;height:76px;min-height:76px;padding:0!important;border:4px solid #fff!important;border-radius:50%!important;background:#e83640!important;color:#fff!important;box-shadow:0 2px 12px rgba(0,0,0,.55);font-size:0;display:grid;place-items:center
+ left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);width:74px!important;height:74px;min-height:74px;padding:0!important;border:4px solid #fff!important;border-radius:50%!important;background:rgba(0,0,0,.2)!important;color:#fff!important;box-shadow:0 2px 12px rgba(0,0,0,.24);font-size:0;display:grid;place-items:center
 }
-.video-record-controls:not([hidden])>button:nth-of-type(1)::before{content:"";display:block;width:24px;height:24px;border-radius:5px;background:#fff}
+.video-record-controls:not([hidden])>button:nth-of-type(1)::before{content:"";display:block;width:31px;height:31px;border-radius:7px;background:#ff453a}
 .video-record-controls:not([hidden])>button:nth-of-type(1):disabled{opacity:.45}
 .video-record-controls:not([hidden])>button:nth-of-type(2){
- left:calc(10px + env(safe-area-inset-left,0px));bottom:calc(40px + env(safe-area-inset-bottom,0px));width:auto!important;max-width:calc(50% - 52px);padding:10px 8px!important;border:0!important;background:rgba(0,0,0,.55)!important;color:#fff!important;border-radius:8px!important;font-size:14px
+ left:calc(16px + env(safe-area-inset-left,0px));bottom:calc(37px + env(safe-area-inset-bottom,0px));width:auto!important;min-width:48px;max-width:calc(50% - 60px);padding:8px 10px!important;border:0!important;background:transparent!important;color:#fff!important;text-shadow:0 1px 5px #000;border-radius:8px!important;font-size:16px
 }
 
 </style>
@@ -772,7 +772,7 @@ html:has(.video-record-controls:not([hidden])),body:has(.video-record-controls:n
               <input id="reportVideoFile" type="file" accept="video/*,.mov,.mp4,.m4v,.3gp,.3gpp,.webm,.mkv">
             </label>
           </div>
-          <div class="photo-note video-hint" role="status" aria-live="polite">iPhone 高畫質錄影沿用 1080p、30 FPS、8 Mbps 錄影設定；完成後確認實際解析度。也可從相簿選取原影片。上限 100 MB。</div>
+          <div class="photo-note video-hint" role="status" aria-live="polite">iPhone 高畫質錄影優先 1080p／60 FPS；裝置不支援時維持 1080p 相容影格率。完成後確認解析度，也可從相簿選取原影片。上限 100 MB。</div>
           <div class="video-preview-wrap" id="reportVideoSelected" hidden>
             <div class="video-pilot-detail" id="reportVideoDetails" role="status"></div>
             <div id="reportVideoPreview"></div>
@@ -1035,7 +1035,7 @@ html:has(.video-record-controls:not([hidden])),body:has(.video-record-controls:n
               <input id="repairVideoFile" type="file" accept="video/*,.mov,.mp4,.m4v,.3gp,.3gpp,.webm,.mkv">
             </label>
           </div>
-          <div class="photo-note video-hint" role="status" aria-live="polite">iPhone 高畫質錄影沿用 1080p、30 FPS、8 Mbps 錄影設定；完成後確認實際解析度。也可從相簿選取原影片。上限 100 MB。</div>
+          <div class="photo-note video-hint" role="status" aria-live="polite">iPhone 高畫質錄影優先 1080p／60 FPS；裝置不支援時維持 1080p 相容影格率。完成後確認解析度，也可從相簿選取原影片。上限 100 MB。</div>
           <div class="video-preview-wrap" id="repairVideoSelected" hidden>
             <div class="video-pilot-detail" id="repairVideoDetails" role="status"></div>
             <div id="repairVideoPreview"></div>
@@ -2923,7 +2923,7 @@ window.repairVideoTestBridge={
       if(!pilot)return;
       pilot.hidden=false;
       var hint=pilot.querySelector(".video-hint");
-      if(hint)hint.textContent="iPhone 高畫質錄影沿用 1080p、30 FPS、8 Mbps 錄影設定；完成後確認實際解析度。也可從相簿選取原影片。上限 100 MB。";
+      if(hint)hint.textContent="iPhone 高畫質錄影優先 1080p／60 FPS；裝置不支援時維持 1080p 相容影格率。完成後確認解析度，也可從相簿選取原影片。上限 100 MB。";
       var selected=items[prefix];
       if(selected&&selected.file)
         el(prefix+"VideoDetails").textContent="已選取："+selected.file.name+
@@ -2951,7 +2951,7 @@ document.addEventListener("click",function(ev){
 <script src="./repair-fast-intake-client.js?v=20261128-warm-hash-v1" defer></script>
 <script src="./repair-direct-upload.js?v=20261128-heartbeat-recheck-v1" defer></script>
 <script src="./maintenance-report.js?v=20261127-machine-picker-v4" defer></script>
-<script src="./camera-bridge-formal.js?v=20261129-baseline-1125-v1" defer></script>
+<script src="./camera-bridge-formal.js?v=20261129-60fps-controls-v1" defer></script>
 
 
 </body>
