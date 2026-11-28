@@ -41,10 +41,10 @@ function readMetadata(file,poster){
 function el(tag,text){const e=d.createElement(tag);if(text)e.textContent=text;return e}
 function release(s){
  clearInterval(s.timer);clearTimeout(s.limitTimer);clearTimeout(s.stopTimer);
- s.cancelAcquire?.();
+ s.cancelAcquire?.();s.cancelPreview?.();
  if(s.stream){s.stream.getTracks().forEach(t=>{try{t.stop()}catch(_){}});s.stream=null;}
  try{s.camera.pause();s.camera.srcObject=null}catch(_){}
- s.controls.hidden=true;s.button.disabled=false;s.stop.disabled=true;
+ s.controls.hidden=true;s.controls.dataset.phase="idle";s.button.disabled=false;s.stop.disabled=true;
 }
 function close(s,message){
  if(active!==s)return;
@@ -111,10 +111,45 @@ function recordingProfile(settings){
  const fps=Number(settings?.frameRate);
  return {fps:Number.isFinite(fps)&&fps>0?Math.round(fps):null,bitrate:fps>=50?12000000:8000000};
 }
+function phase(s,value){
+ s.phase=value;s.controls.dataset.phase=value;
+ s.stop.disabled=value!=="ready"&&value!=="recording";
+ const label=value==="recording"?"停止錄影並預覽":value==="saving"?"正在儲存影片":"開始錄影";
+ s.stop.setAttribute("aria-label",label);s.stop.textContent=label;
+}
+function showStatus(s,seconds=0){
+ const v=s.camera,p=s.profile;
+ const dims=v.videoWidth&&v.videoHeight?v.videoWidth+" × "+v.videoHeight:"1080p";
+ const time=String(Math.floor(seconds/60)).padStart(2,"0")+":"+String(seconds%60).padStart(2,"0");
+ s.status.textContent=dims+" · "+(p?.fps?p.fps+" FPS":"FPS 未確認")+"｜"+time;
+}
+function waitPreview(s){
+ return new Promise((resolve,reject)=>{
+  const v=s.camera;let done=false,timer,interval,frameId;
+  const events=["loadeddata","canplay","playing","resize","timeupdate"];
+  function finish(error){
+   if(done)return;done=true;clearTimeout(timer);clearInterval(interval);
+   for(const event of events)v.removeEventListener(event,check);
+   if(frameId!=null&&v.cancelVideoFrameCallback)v.cancelVideoFrameCallback(frameId);
+   s.cancelPreview=null;error?reject(error):resolve();
+  }
+  function check(){
+   if(!same(s)){finish(Error("相機已取消"));return}
+   if(!fullHD(v.videoWidth,v.videoHeight)||v.paused||v.readyState<2)return;
+   if(v.currentTime>0||s.previewFrameSeen)finish();
+  }
+  s.cancelPreview=()=>finish(Error("相機已取消"));
+  for(const event of events)v.addEventListener(event,check);
+  timer=setTimeout(()=>finish(Error("相機預覽未就緒，未開始錄影")),12000);
+  interval=setInterval(check,150);
+  if(v.requestVideoFrameCallback)frameId=v.requestVideoFrameCallback(()=>{s.previewFrameSeen=true;check()});
+  check();
+ });
+}
 function requestStop(s){
  if(!same(s)){close(s);return}
  if(!s.recorder||s.recorder.state==="inactive")return;
- s.stop.disabled=true;s.status.textContent="正在確認影片畫質…";clearInterval(s.timer);clearTimeout(s.limitTimer);
+ phase(s,"saving");s.status.textContent="正在確認影片畫質…";clearInterval(s.timer);clearTimeout(s.limitTimer);
  s.stopTimer=setTimeout(()=>close(s,"錄影儲存逾時，原影片仍保留。"),15000);
  try{s.recorder.stop()}catch(_){close(s,"停止錄影失敗，原影片仍保留。")}
 }
@@ -142,7 +177,7 @@ async function start(s){
  if(active)return;
  const ctx=context(s.kind);if(!ctx)return;
  if(!w.isSecureContext||!navigator.mediaDevices?.getUserMedia||!w.MediaRecorder){s.note.hidden=false;s.note.textContent="此瀏覽器不支援網頁高畫質錄影，請用 Safari 或從相簿選取原影片。";return}
- s.context=ctx;s.previous=hook.getFile(s.kind);s.recorder=null;s.stream=null;s.chunks=[];s.bytes=0;s.note.hidden=true;s.button.disabled=true;s.stop.disabled=true;s.controls.hidden=false;s.status.textContent="正在開啟相機…";
+ s.context=ctx;s.previous=hook.getFile(s.kind);s.recorder=null;s.stream=null;s.chunks=[];s.bytes=0;s.previewFrameSeen=false;s.note.hidden=true;s.button.disabled=true;s.controls.hidden=false;phase(s,"opening");s.status.textContent="正在開啟相機…｜00:00";
  active=s;
  try{
   const stream=await acquirePreferred(s);if(!same(s)){stream.getTracks().forEach(t=>t.stop());close(s);return}
@@ -157,22 +192,34 @@ async function start(s){
   const types=["video/mp4","video/webm;codecs=vp8,opus","video/webm"];
   const mime=types.find(t=>MediaRecorder.isTypeSupported(t));
   if(!mime)throw Error("瀏覽器未提供支援的錄影格式");
-  const profile=recordingProfile(settings);
-  const options={videoBitsPerSecond:profile.bitrate,audioBitsPerSecond:128000,mimeType:mime};
+  s.profile=recordingProfile(settings);
+  const options={videoBitsPerSecond:s.profile.bitrate,audioBitsPerSecond:128000,mimeType:mime};
   const recorder=new MediaRecorder(stream,options);s.recorder=recorder;s.mime=mime;
-  // As in the original successful path, bind the original stream to an inline
-  // video element and start the recorder in this same operation.
+  // Preserve the working direct stream/video binding. Creating a recorder
+  // does not start recording; only the shutter click calls recorder.start().
   s.camera.srcObject=stream;try{Promise.resolve(s.camera.play()).catch(()=>{})}catch(_){}
   recorder.ondataavailable=e=>{if(active!==s||s.recorder!==recorder||!e.data?.size)return;s.chunks.push(e.data);s.bytes+=e.data.size;if(s.bytes>=LIMIT)requestStop(s)};
   recorder.onstop=()=>{if(active===s&&s.recorder===recorder)void finish(s)};
   recorder.onerror=()=>close(s,"錄影中斷，原影片仍保留。");
-  stream.getTracks().forEach(t=>t.addEventListener("ended",()=>{if(active===s&&recorder.state==="recording")close(s,"相機或麥克風中斷，原影片仍保留。")}));
-  recorder.start(1000);s.stop.disabled=false;
-  const started=Date.now();
-  const tick=()=>{if(active!==s)return;const sec=Math.floor((Date.now()-started)/1000);const dims=s.camera.videoWidth&&s.camera.videoHeight?s.camera.videoWidth+" × "+s.camera.videoHeight:"影像尺寸確認中";s.status.textContent=dims+" · "+(profile.fps?profile.fps+" FPS":"FPS 未確認")+"｜"+String(Math.floor(sec/60)).padStart(2,"0")+":"+String(sec%60).padStart(2,"0");};
-  tick();s.timer=setInterval(tick,250);s.limitTimer=setTimeout(()=>requestStop(s),90000);
- }catch(error){close(s,"無法啟動高畫質錄影："+String(error.message||error)+"。原影片仍保留。")}
+  stream.getTracks().forEach(t=>t.addEventListener("ended",()=>{if(active===s&&s.phase!=="saving")close(s,"相機或麥克風中斷，原影片仍保留。")}));
+  await waitPreview(s);
+  if(!same(s)){close(s);return}
+  phase(s,"ready");showStatus(s,0);
+ }catch(error){close(s,"無法開啟高畫質相機："+String(error.message||error)+"。原影片仍保留。")}
 }
+function shutter(s){
+ if(!same(s)){close(s);return}
+ if(s.phase==="recording"){requestStop(s);return}
+ if(s.phase!=="ready"||!s.recorder||s.recorder.state!=="inactive")return;
+ try{
+  if(!fullHD(s.camera.videoWidth,s.camera.videoHeight)||s.camera.paused||s.camera.readyState<2)throw Error("相機預覽未就緒");
+  s.recorder.start(1000);phase(s,"recording");
+  const started=Date.now();
+  const tick=()=>{if(active===s&&s.phase==="recording")showStatus(s,Math.floor((Date.now()-started)/1000))};
+  tick();s.timer=setInterval(tick,250);s.limitTimer=setTimeout(()=>requestStop(s),90000);
+ }catch(error){close(s,"無法開始錄影："+String(error.message||error)+"。原影片仍保留。")}
+}
+
 for(const kind of ["report","repair"]){
  const label=get(kind+"VideoRecordStart"),native=get(kind+"VideoCapture"),pilot=get(kind+"VideoPilot");
  if(!label||!native||!pilot)continue;
@@ -183,16 +230,16 @@ for(const kind of ["report","repair"]){
  const controls=el("div");controls.className="video-record-controls";controls.hidden=true;
  const camera=el("video");camera.muted=true;camera.defaultMuted=true;camera.autoplay=true;camera.playsInline=true;camera.setAttribute("playsinline","");camera.style.maxHeight="52vh";camera.style.objectFit="contain";camera.style.background="#101820";
  const status=el("div","");status.className="photo-note";status.setAttribute("role","status");
- const stop=el("button","⏹ 停止錄影並預覽");stop.type="button";stop.className="smallbtn";stop.setAttribute("aria-label","停止錄影並預覽");stop.disabled=true;
+ const stop=el("button","開始錄影");stop.type="button";stop.className="smallbtn";stop.setAttribute("aria-label","開始錄影");stop.disabled=true;
  const cancel=el("button","取消");cancel.type="button";cancel.className="smallbtn";
  const note=el("div","");note.className="photo-note video-hint";note.hidden=true;
  controls.append(camera,status,stop,cancel);
  button.parentElement.insertAdjacentElement("afterend",controls);controls.insertAdjacentElement("afterend",note);
  const s={kind,button,controls,camera,status,stop,note};
- button.addEventListener("click",()=>void start(s));stop.addEventListener("click",()=>requestStop(s));cancel.addEventListener("click",()=>close(s));
+ button.addEventListener("click",()=>void start({...s}));stop.addEventListener("click",()=>{if(active?.kind===kind)shutter(active)});cancel.addEventListener("click",()=>{if(active?.kind===kind)close(active)});
 }
-d.addEventListener("visibilitychange",()=>{if(d.hidden&&active?.stream)close(active,"錄影已中斷，原影片仍保留。")});
+d.addEventListener("visibilitychange",()=>{if(d.hidden&&active)close(active,"錄影已中斷，原影片仍保留。")});
 w.addEventListener("pagehide",()=>{if(active)close(active)});
 d.addEventListener("click",event=>{if(active&&event.target?.closest?.("#submitBtn,#saveRepairBtn,#completeRepairBtn")){event.preventDefault();event.stopImmediatePropagation()}},true);
-w.__repairCameraMode="baseline-1125-60fps-v2";
+w.__repairCameraMode="baseline-1125-preview-first-v3";
 })();
