@@ -238,7 +238,7 @@ for(const kind of ["report","repair"]){
  const s={kind,button,controls,camera,status,stop,note};
  button.addEventListener("click",()=>void start({...s}));stop.addEventListener("click",()=>{if(active?.kind===kind)shutter(active)});cancel.addEventListener("click",()=>{if(active?.kind===kind)close(active)});
 }
-d.addEventListener("visibilitychange",()=>{if(d.hidden&&active)close(active,"錄影已中斷，原影片仍保留。")});
+d.addEventListener("visibilitychange",()=>{if(d.hidden&&active?.stream)close(active,"錄影已中斷，原影片仍保留。")});
 w.addEventListener("pagehide",()=>{if(active)close(active)});
 d.addEventListener("click",event=>{if(active&&event.target?.closest?.("#submitBtn,#saveRepairBtn,#completeRepairBtn")){event.preventDefault();event.stopImmediatePropagation()}},true);
 w.__repairCameraMode="baseline-1125-preview-first-v3";
