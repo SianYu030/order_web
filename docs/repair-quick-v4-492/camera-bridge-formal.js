@@ -1,6 +1,6 @@
 /* Restore the Nov 25 13:54 capture path (b4568be4), with current attachment safeguards.
  * Existing direct video element; no fullscreen compositor, no Canvas capture,
- * no synthetic native camera fallback. Original 8 Mbps / 30 FPS settings.
+ * no synthetic native camera fallback. Prefer 1080p/60, retain 1080p/30 compatibility.
  */
 (function installBaselineCamera(){
 "use strict";
@@ -54,7 +54,7 @@ function close(s,message){
  release(s);
  if(message){s.note.textContent=message;s.note.hidden=false;}
 }
-function acquire(s){
+function acquire(s,fps){
  return new Promise((resolve,reject)=>{
   let settled=false;
   const timer=setTimeout(()=>finish(Error("相機啟動逾時")),15000);
@@ -64,8 +64,31 @@ function acquire(s){
    if(error)reject(error);else resolve(stream);
   }
   s.cancelAcquire=()=>{if(!settled){settled=true;clearTimeout(timer);reject(Error("相機已取消"))}};
-  try{Promise.resolve(navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30,max:30}},audio:true})).then(stream=>finish(null,stream),error=>finish(error));}catch(error){finish(error)}
+  try{Promise.resolve(navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:fps,max:fps}},audio:true})).then(stream=>finish(null,stream),error=>finish(error));}catch(error){finish(error)}
  });
+}
+// Do not sacrifice Full HD to achieve a higher frame rate.
+function suitableTrack(stream){
+ const track=stream.getVideoTracks()[0],settings=track?.getSettings?.()||{};
+ return !!track&&settings.facingMode!=="user"&&(!settings.width||!settings.height||fullHD(settings.width,settings.height));
+}
+async function acquirePreferred(s){
+ let stream;
+ try{
+  stream=await acquire(s,60);
+  if(!same(s)){stream.getTracks().forEach(t=>t.stop());throw Error("相機已取消")}
+  if(suitableTrack(stream))return stream;
+  stream.getTracks().forEach(t=>t.stop());stream=null;
+ }catch(error){
+  if(!same(s)||!["OverconstrainedError","ConstraintNotSatisfiedError","NotSupportedError","NotReadableError","AbortError"].includes(error?.name))throw error;
+ }
+ if(!same(s))throw Error("相機已取消");
+ s.status.textContent="正在使用 1080p 相容錄影模式…";
+ return acquire(s,30);
+}
+function recordingProfile(settings){
+ const fps=Number(settings?.frameRate);
+ return {fps:Number.isFinite(fps)&&fps>0?Math.round(fps):null,bitrate:fps>=50?12000000:8000000};
 }
 function requestStop(s){
  if(!same(s)){close(s);return}
@@ -101,7 +124,7 @@ async function start(s){
  s.context=ctx;s.previous=hook.getFile(s.kind);s.recorder=null;s.stream=null;s.chunks=[];s.bytes=0;s.note.hidden=true;s.button.disabled=true;s.stop.disabled=true;s.controls.hidden=false;s.status.textContent="正在開啟相機…";
  active=s;
  try{
-  const stream=await acquire(s);if(!same(s)){stream.getTracks().forEach(t=>t.stop());close(s);return}
+  const stream=await acquirePreferred(s);if(!same(s)){stream.getTracks().forEach(t=>t.stop());close(s);return}
   s.stream=stream;const track=stream.getVideoTracks()[0];if(!track)throw Error("找不到相機");
   // Retain the original 1x zoom normalization from the Nov 25 capture.
   try{const caps=track.getCapabilities?.();if(caps?.zoom&&caps.zoom.min<=1&&caps.zoom.max>=1)await track.applyConstraints({advanced:[{zoom:1}]})}catch(_){}
@@ -112,7 +135,8 @@ async function start(s){
   const types=["video/mp4","video/webm;codecs=vp8,opus","video/webm"];
   const mime=types.find(t=>MediaRecorder.isTypeSupported(t));
   if(!mime)throw Error("瀏覽器未提供支援的錄影格式");
-  const options={videoBitsPerSecond:8000000,audioBitsPerSecond:128000,mimeType:mime};
+  const profile=recordingProfile(settings);
+  const options={videoBitsPerSecond:profile.bitrate,audioBitsPerSecond:128000,mimeType:mime};
   const recorder=new MediaRecorder(stream,options);s.recorder=recorder;s.mime=mime;
   // As in the original successful path, bind the original stream to an inline
   // video element and start the recorder in this same operation.
@@ -123,7 +147,7 @@ async function start(s){
   stream.getTracks().forEach(t=>t.addEventListener("ended",()=>{if(active===s&&recorder.state==="recording")close(s,"相機或麥克風中斷，原影片仍保留。")}));
   recorder.start(1000);s.stop.disabled=false;
   const started=Date.now();
-  const tick=()=>{if(active!==s)return;const sec=Math.floor((Date.now()-started)/1000);const dims=s.camera.videoWidth&&s.camera.videoHeight?s.camera.videoWidth+" × "+s.camera.videoHeight:"影像尺寸確認中";s.status.textContent=dims+"｜錄影 "+String(Math.floor(sec/60)).padStart(2,"0")+":"+String(sec%60).padStart(2,"0")+"｜目標 8 Mbps";};
+  const tick=()=>{if(active!==s)return;const sec=Math.floor((Date.now()-started)/1000);const dims=s.camera.videoWidth&&s.camera.videoHeight?s.camera.videoWidth+" × "+s.camera.videoHeight:"影像尺寸確認中";s.status.textContent=dims+" · "+(profile.fps?profile.fps+" FPS":"FPS 未確認")+"｜"+String(Math.floor(sec/60)).padStart(2,"0")+":"+String(sec%60).padStart(2,"0");};
   tick();s.timer=setInterval(tick,250);s.limitTimer=setTimeout(()=>requestStop(s),90000);
  }catch(error){close(s,"無法啟動高畫質錄影："+String(error.message||error)+"。原影片仍保留。")}
 }
@@ -137,8 +161,8 @@ for(const kind of ["report","repair"]){
  const controls=el("div");controls.className="video-record-controls";controls.hidden=true;
  const camera=el("video");camera.muted=true;camera.defaultMuted=true;camera.autoplay=true;camera.playsInline=true;camera.setAttribute("playsinline","");camera.style.maxHeight="52vh";camera.style.objectFit="contain";camera.style.background="#101820";
  const status=el("div","");status.className="photo-note";status.setAttribute("role","status");
- const stop=el("button","⏹ 停止錄影並預覽");stop.type="button";stop.className="smallbtn";stop.disabled=true;
- const cancel=el("button","取消錄影");cancel.type="button";cancel.className="smallbtn";
+ const stop=el("button","⏹ 停止錄影並預覽");stop.type="button";stop.className="smallbtn";stop.setAttribute("aria-label","停止錄影並預覽");stop.disabled=true;
+ const cancel=el("button","取消");cancel.type="button";cancel.className="smallbtn";
  const note=el("div","");note.className="photo-note video-hint";note.hidden=true;
  controls.append(camera,status,stop,cancel);
  button.parentElement.insertAdjacentElement("afterend",controls);controls.insertAdjacentElement("afterend",note);
@@ -148,5 +172,5 @@ for(const kind of ["report","repair"]){
 d.addEventListener("visibilitychange",()=>{if(d.hidden&&active?.stream)close(active,"錄影已中斷，原影片仍保留。")});
 w.addEventListener("pagehide",()=>{if(active)close(active)});
 d.addEventListener("click",event=>{if(active&&event.target?.closest?.("#submitBtn,#saveRepairBtn,#completeRepairBtn")){event.preventDefault();event.stopImmediatePropagation()}},true);
-w.__repairCameraMode="baseline-1125-inline-v1";
+w.__repairCameraMode="baseline-1125-60fps-v1";
 })();
