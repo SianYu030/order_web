@@ -86,6 +86,27 @@ async function acquirePreferred(s){
  s.status.textContent="正在使用 1080p 相容錄影模式…";
  return acquire(s,30);
 }
+// Ask the current track for 60fps only if the browser advertises it.
+ // Keep the original live stream, and restore the known-good constraints if
+ // the attempt changes resolution or selects the front camera.
+async function preferTrack60(s,track){
+ const before=track.getSettings?.()||{};
+ if(Number(before.frameRate)>=50)return before;
+ let caps;try{caps=track.getCapabilities?.()}catch(_){}
+ if(!track.applyConstraints||!(Number(caps?.frameRate?.max)>=60)||!fullHD(before.width,before.height))return before;
+ const original=track.getConstraints?.()||{};
+ try{
+  await track.applyConstraints({...original,width:{exact:before.width},height:{exact:before.height},frameRate:{exact:60}});
+ }catch(_){}
+ if(!same(s))throw Error("相機已取消");
+ let after=track.getSettings?.()||{};
+ if(!fullHD(after.width,after.height)||after.facingMode==="user"){
+  await track.applyConstraints({...original,width:{exact:before.width},height:{exact:before.height},frameRate:{ideal:30,max:30}});
+  if(!same(s))throw Error("相機已取消");
+  after=track.getSettings?.()||{};
+ }
+ return after;
+}
 function recordingProfile(settings){
  const fps=Number(settings?.frameRate);
  return {fps:Number.isFinite(fps)&&fps>0?Math.round(fps):null,bitrate:fps>=50?12000000:8000000};
@@ -129,7 +150,8 @@ async function start(s){
   // Retain the original 1x zoom normalization from the Nov 25 capture.
   try{const caps=track.getCapabilities?.();if(caps?.zoom&&caps.zoom.min<=1&&caps.zoom.max>=1)await track.applyConstraints({advanced:[{zoom:1}]})}catch(_){}
   if(!same(s)){close(s);return}
-  const settings=track.getSettings?.()||{};
+  const settings=await preferTrack60(s,track);
+  if(!same(s)){close(s);return}
   if(settings.facingMode==="user")throw Error("未取得後置相機");
   if(settings.width&&settings.height&&!fullHD(settings.width,settings.height))throw Error("相機未提供 1080p");
   const types=["video/mp4","video/webm;codecs=vp8,opus","video/webm"];
@@ -172,5 +194,5 @@ for(const kind of ["report","repair"]){
 d.addEventListener("visibilitychange",()=>{if(d.hidden&&active?.stream)close(active,"錄影已中斷，原影片仍保留。")});
 w.addEventListener("pagehide",()=>{if(active)close(active)});
 d.addEventListener("click",event=>{if(active&&event.target?.closest?.("#submitBtn,#saveRepairBtn,#completeRepairBtn")){event.preventDefault();event.stopImmediatePropagation()}},true);
-w.__repairCameraMode="baseline-1125-60fps-v1";
+w.__repairCameraMode="baseline-1125-60fps-v2";
 })();
