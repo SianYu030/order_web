@@ -111,6 +111,26 @@ function recordingProfile(settings){
  const fps=Number(settings?.frameRate);
  return {fps:Number.isFinite(fps)&&fps>0?Math.round(fps):null,bitrate:fps>=50?12000000:8000000};
 }
+// Short, optional audible cues; failure must never interrupt recording.
+function playCue(kind){
+ try{
+  const Audio=w.AudioContext||w.webkitAudioContext;if(!Audio)return;
+  const ctx=new Audio();const expires=Date.now()+500;
+  const dispose=()=>{try{Promise.resolve(ctx.close()).catch(()=>{})}catch(_){}};
+  const play=()=>{
+   if(ctx.state!=="running"||Date.now()>expires){dispose();return}
+   try{
+    const osc=ctx.createOscillator(),gain=ctx.createGain(),now=ctx.currentTime;
+    osc.type="sine";osc.frequency.setValueAtTime(kind==="start"?740:540,now);
+    osc.frequency.exponentialRampToValueAtTime(kind==="start"?1040:360,now+.085);
+    gain.gain.setValueAtTime(.001,now);gain.gain.exponentialRampToValueAtTime(.10,now+.012);gain.gain.exponentialRampToValueAtTime(.001,now+.12);
+    osc.connect(gain);gain.connect(ctx.destination);osc.onended=dispose;osc.start(now);osc.stop(now+.13);
+   }catch(_){dispose()}
+  };
+  if(ctx.state==="running")play();else Promise.resolve(ctx.resume()).then(play,dispose);
+  setTimeout(dispose,800);
+ }catch(_){}
+}
 function phase(s,value){
  s.phase=value;s.controls.dataset.phase=value;
  s.stop.disabled=value!=="ready"&&value!=="recording";
@@ -121,7 +141,7 @@ function showStatus(s,seconds=0){
  const v=s.camera,p=s.profile;
  const dims=v.videoWidth&&v.videoHeight?v.videoWidth+" × "+v.videoHeight:"1080p";
  const time=String(Math.floor(seconds/60)).padStart(2,"0")+":"+String(seconds%60).padStart(2,"0");
- s.status.textContent=dims+" · "+(p?.fps?p.fps+" FPS":"FPS 未確認")+"｜"+time;
+ s.status.textContent=(s.phase==="recording"?(seconds<2?"● 已開始錄影｜":"● 錄影中｜"):"")+dims+" · "+(p?.fps?p.fps+" FPS":"FPS 未確認")+"｜"+time;
 }
 function waitPreview(s){
  return new Promise((resolve,reject)=>{
@@ -148,10 +168,10 @@ function waitPreview(s){
 }
 function requestStop(s){
  if(!same(s)){close(s);return}
- if(!s.recorder||s.recorder.state==="inactive")return;
- phase(s,"saving");s.status.textContent="正在確認影片畫質…";clearInterval(s.timer);clearTimeout(s.limitTimer);
+ if(s.phase!=="recording"||!s.recorder||s.recorder.state==="inactive")return;
+ phase(s,"saving");s.status.textContent="已停止錄影｜正在儲存影片…";clearInterval(s.timer);clearTimeout(s.limitTimer);
  s.stopTimer=setTimeout(()=>close(s,"錄影儲存逾時，原影片仍保留。"),15000);
- try{s.recorder.stop()}catch(_){close(s,"停止錄影失敗，原影片仍保留。")}
+ try{s.recorder.stop();playCue("stop")}catch(_){close(s,"停止錄影失敗，原影片仍保留。")}
 }
 async function finish(s){
  if(!same(s)){close(s);return}
@@ -169,7 +189,7 @@ async function finish(s){
   if(!fullHD(verified.width,verified.height))throw Error("實際錄影未達 1080p："+verified.width+" × "+verified.height+"，未替換原影片");
   if(!hook.acceptCameraFile(s.kind,file,"",verified))throw Error("附件未接收");
   handedOff=true;
-  close(s);
+  close(s,"錄影完成，影片已加入附件。");
  }catch(error){close(s,String(error.message||error)+"。原影片仍保留。")}
  finally{if(verified&&!handedOff)verified.dispose()}
 }
@@ -213,7 +233,7 @@ function shutter(s){
  if(s.phase!=="ready"||!s.recorder||s.recorder.state!=="inactive")return;
  try{
   if(!fullHD(s.camera.videoWidth,s.camera.videoHeight)||s.camera.paused||s.camera.readyState<2)throw Error("相機預覽未就緒");
-  s.recorder.start(1000);phase(s,"recording");
+  s.recorder.start(1000);phase(s,"recording");playCue("start");
   const started=Date.now();
   const tick=()=>{if(active===s&&s.phase==="recording")showStatus(s,Math.floor((Date.now()-started)/1000))};
   tick();s.timer=setInterval(tick,250);s.limitTimer=setTimeout(()=>requestStop(s),90000);
@@ -241,5 +261,5 @@ for(const kind of ["report","repair"]){
 d.addEventListener("visibilitychange",()=>{if(d.hidden&&active?.stream)close(active,"錄影已中斷，原影片仍保留。")});
 w.addEventListener("pagehide",()=>{if(active)close(active)});
 d.addEventListener("click",event=>{if(active&&event.target?.closest?.("#submitBtn,#saveRepairBtn,#completeRepairBtn")){event.preventDefault();event.stopImmediatePropagation()}},true);
-w.__repairCameraMode="baseline-1125-preview-first-v3";
+w.__repairCameraMode="baseline-1125-normal-view-v4";
 })();
