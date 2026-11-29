@@ -653,7 +653,7 @@ html:has(.video-record-controls:not([hidden])),body:has(.video-record-controls:n
  position:fixed!important;inset:0!important;box-sizing:border-box;width:auto!important;height:auto!important;min-width:0!important;min-height:0!important;max-width:none!important;max-height:none!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;background:#000!important;z-index:2147483646!important;overflow:hidden!important;isolation:isolate
 }
 .video-record-controls:not([hidden])>video{
- position:absolute!important;inset:0!important;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;margin:0!important;border-radius:0!important;object-fit:cover!important;object-position:center;background:#000!important
+ position:absolute!important;inset:0!important;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;margin:0!important;border-radius:0!important;object-fit:contain!important;object-position:center;background:#000!important
 }
 .video-record-controls:not([hidden])>.photo-note{
  position:absolute;top:0;left:0;right:0;margin:0;padding:calc(12px + env(safe-area-inset-top,0px)) 16px 24px;color:#fff;background:linear-gradient(rgba(0,0,0,.72),transparent);font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;text-align:center;z-index:1;pointer-events:none
@@ -670,7 +670,7 @@ html:has(.video-record-controls:not([hidden])),body:has(.video-record-controls:n
 .video-record-controls:not([hidden])[data-phase="recording"]>button:nth-of-type(1)::before,
 .video-record-controls:not([hidden])[data-phase="saving"]>button:nth-of-type(1)::before{width:31px;height:31px;border-radius:7px}
 .video-record-controls:not([hidden])>button:nth-of-type(1):disabled{opacity:.45}
-.video-record-controls:not([hidden])[data-phase="recording"]>.photo-note{color:#fff;text-shadow:0 1px 4px #000}
+.video-record-controls:not([hidden])[data-phase="recording"]>.photo-note{color:#fff;text-shadow:0 1px 4px #000;background:linear-gradient(rgba(130,0,0,.75),transparent)}
 .video-record-controls:not([hidden])>button:nth-of-type(2){
  left:calc(16px + env(safe-area-inset-left,0px));bottom:calc(37px + env(safe-area-inset-bottom,0px));width:auto!important;min-width:48px;max-width:calc(50% - 60px);padding:8px 10px!important;border:0!important;background:transparent!important;color:#fff!important;text-shadow:0 1px 5px #000;border-radius:8px!important;font-size:16px
 }
@@ -2956,7 +2956,7 @@ document.addEventListener("click",function(ev){
 <script src="./repair-fast-intake-client.js?v=20261128-warm-hash-v1" defer></script>
 <script src="./repair-direct-upload.js?v=20261128-heartbeat-recheck-v1" defer></script>
 <script src="./maintenance-report.js?v=20261127-machine-picker-v4" defer></script>
-<script src="./camera-bridge-formal.js?v=20261129-preview-first-v3" defer></script>
+<script src="./camera-bridge-formal.js?v=20261129-normal-view-cues-v4" defer></script>
 
 
 </body>
