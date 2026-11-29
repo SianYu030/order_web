@@ -21,8 +21,19 @@ async function upload(file,context,api,opt={}){
  const head=async()=>{const r=await request(url,{method:'HEAD'});need(r.ok,'TUS_HEAD_UNCONFIRMED');const n=r.headers.get('Upload-Offset');need(n!==null&&/^\d+$/.test(n)&&Number(n)<=c.size,'INVALID_TUS_OFFSET');return Number(n)};
  if(url){url=loc(url);offset=await head()}else{
  const meta={bucketName:grant.bucket,objectName:grant.object,contentType:grant.mime,cacheControl:'0'};
- const r=await request(ENDPOINT,{method:'POST',headers:{'Upload-Length':String(c.size),'Upload-Metadata':Object.entries(meta).map(([k,v])=>k+' '+b64(v)).join(',')}});
- need(r.status===201&&r.headers.get('Location'),'TUS_CREATE_FAILED');url=loc(r.headers.get('Location'));mem.set(key,url)}
+ // Send the first immutable chunk in the creation request. The verified storage
+ // endpoint supports TUS creation-with-upload, including signed uploads.
+ const first=Math.min(CHUNK,c.size);
+ const r=await request(ENDPOINT,{method:'POST',headers:{'Upload-Length':String(c.size),'Upload-Metadata':Object.entries(meta).map(([k,v])=>k+' '+b64(v)).join(','),'Content-Type':'application/offset+octet-stream'},body:file.slice(0,first)});
+ need(r.status===201&&r.headers.get('Location'),'TUS_CREATE_FAILED');url=loc(r.headers.get('Location'));mem.set(key,url);
+ // Never guess that the first chunk arrived. An omitted header requires HEAD;
+ // an explicit zero means the server created an empty resource. Other offsets
+ // must be recovered by the existing resume path, not a second create.
+ const ack=r.headers.get('Upload-Offset');
+ if(ack===null)offset=await head();else{need(/^\d+$/.test(ack),'INVALID_TUS_ACK');offset=Number(ack)}
+ need(offset===first||offset===0,'INVALID_TUS_CREATE_ACK');
+ if(offset>0)opt.progress?.(offset,c.size);
+ }
  let failures=0;
  while(offset<c.size){const start=offset,end=Math.min(start+CHUNK,c.size);
  try{const r=await request(url,{method:'PATCH',headers:{'Content-Type':'application/offset+octet-stream','Upload-Offset':String(start)},body:file.slice(start,end)});need(r.status===204,'TUS_PATCH_UNCONFIRMED');const n=r.headers.get('Upload-Offset');need(n!==null&&/^\d+$/.test(n)&&Number(n)===end,'INVALID_TUS_ACK');offset=end;failures=0}
@@ -73,5 +84,5 @@ async function uploadBatch(entries,orderNo,epoch,api,opt={}){
  }
  return out;
 }
-root.repairFastIntakeV1=Object.freeze({upload,uploadBatch,warmHashes,version:'batch-v2-warm-hash-20261128'});
+root.repairFastIntakeV1=Object.freeze({upload,uploadBatch,warmHashes,version:'batch-v2-create-with-upload-20261129'});
 })(globalThis);
