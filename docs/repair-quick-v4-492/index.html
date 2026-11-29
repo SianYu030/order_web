@@ -1389,12 +1389,25 @@ function scrollToNextStep_(target,ifNeeded=false){
     if(ifNeeded&&rect.top>=headBottom+8&&rect.bottom<=availableBottom)return;
     const top=Math.max(0,window.scrollY+rect.top-headBottom-12);
     const reduced=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    // Machine selection must land on the status heading, not animate past it.
+    // After choosing a machine, center the entire status card in the usable
+    // viewport, excluding a visible header and fixed report action bar.
     if(target==="statusCard"){
-      window.scrollTo({top,behavior:"instant"});
+      function centerGap(){
+        const viewport=window.visualViewport;
+        const viewTop=viewport&&Number.isFinite(viewport.offsetTop)?viewport.offsetTop:0;
+        const viewBottom=viewTop+(viewport&&viewport.height>0?viewport.height:window.innerHeight);
+        const upper=Math.max(viewTop,visibleHeaderBottom())+12;
+        const footerTop=footer&&!footer.classList.contains("hidden")?footer.getBoundingClientRect().top:viewBottom;
+        const lower=Math.min(viewBottom,Number.isFinite(footerTop)&&footerTop>upper?footerTop:viewBottom)-12;
+        const r=node.getBoundingClientRect();
+        const height=r.height||r.bottom-r.top;
+        const desiredTop=upper+Math.max(0,(lower-upper-height)/2);
+        return r.top-desiredTop;
+      }
+      window.scrollTo({top:Math.max(0,window.scrollY+centerGap()),behavior:"instant"});
       window.requestAnimationFrame(()=>{
         if(!valid())return;
-        const gap=node.getBoundingClientRect().top-visibleHeaderBottom()-12;
+        const gap=centerGap();
         if(Math.abs(gap)>3)window.scrollTo({top:Math.max(0,window.scrollY+gap),behavior:"instant"});
       });
     }else window.scrollTo({top,behavior:reduced?"auto":"smooth"});
