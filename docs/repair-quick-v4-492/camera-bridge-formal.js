@@ -54,6 +54,16 @@ function close(s,message){
  release(s);
  if(message){s.note.textContent=message;s.note.hidden=false;}
 }
+function cameraDimensions(portrait){
+ return portrait?{width:1080,height:1920}:{width:1920,height:1080};
+}
+function viewPortrait(){
+ return w.innerHeight>=w.innerWidth;
+}
+function requestedVideo(portrait,fps){
+ const dims=cameraDimensions(portrait);
+ return {facingMode:{ideal:"environment"},width:{ideal:dims.width},height:{ideal:dims.height},aspectRatio:{ideal:dims.width/dims.height},frameRate:{ideal:fps,max:fps}};
+}
 function acquire(s,fps){
  return new Promise((resolve,reject)=>{
   let settled=false;
@@ -64,7 +74,7 @@ function acquire(s,fps){
    if(error)reject(error);else resolve(stream);
   }
   s.cancelAcquire=()=>{if(!settled){settled=true;clearTimeout(timer);reject(Error("相機已取消"))}};
-  try{Promise.resolve(navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:fps,max:fps}},audio:true})).then(stream=>finish(null,stream),error=>finish(error));}catch(error){finish(error)}
+  try{Promise.resolve(navigator.mediaDevices.getUserMedia({video:requestedVideo(s.portrait,fps),audio:true})).then(stream=>finish(null,stream),error=>finish(error));}catch(error){finish(error)}
  });
 }
 // Do not sacrifice Full HD to achieve a higher frame rate.
@@ -107,6 +117,32 @@ async function preferTrack60(s,track){
  }
  return after;
 }
+// Keep existing capture constraints when normalizing optical zoom.
+async function normalizeZoom(track){
+ try{
+  const caps=track.getCapabilities?.();
+  if(caps?.zoom&&caps.zoom.min<=1&&caps.zoom.max>=1){
+   const original=track.getConstraints?.();
+   // applyConstraints replaces the previous constraints rather than merging.
+   // Do not reset the negotiated resolution or frame rate on older browsers.
+   if(original)await track.applyConstraints({...original,advanced:[...(original.advanced||[]),{zoom:1}]});
+  }
+ }catch(_){}
+}
+async function preferOrientation(s,track){
+ const before=track.getSettings?.()||{};
+ if(!fullHD(before.width,before.height)||(before.height>=before.width)===s.portrait||!track.applyConstraints||!track.getConstraints)return before;
+ const original=track.getConstraints()||{},dims=cameraDimensions(s.portrait);
+ try{await track.applyConstraints({...original,width:{exact:dims.width},height:{exact:dims.height},aspectRatio:{ideal:dims.width/dims.height}})}catch(_){}
+ if(!same(s))throw Error("相機已取消");
+ let after=track.getSettings?.()||{};
+ if(!fullHD(after.width,after.height)||after.facingMode==="user"){
+  await track.applyConstraints({...original,width:{exact:before.width},height:{exact:before.height},aspectRatio:{ideal:before.width/before.height}});
+  if(!same(s))throw Error("相機已取消");
+  after=track.getSettings?.()||{};
+ }
+ return after;
+}
 function recordingProfile(settings){
  const fps=Number(settings?.frameRate);
  return {fps:Number.isFinite(fps)&&fps>0?Math.round(fps):null,bitrate:fps>=50?12000000:8000000};
@@ -140,8 +176,10 @@ function phase(s,value){
 function showStatus(s,seconds=0){
  const v=s.camera,p=s.profile;
  const dims=v.videoWidth&&v.videoHeight?v.videoWidth+" × "+v.videoHeight:"1080p";
+ const landscapeMismatch=v.videoWidth>v.videoHeight&&viewPortrait();
+ s.controls.dataset.viewMismatch=landscapeMismatch?"landscape":"none";
  const time=String(Math.floor(seconds/60)).padStart(2,"0")+":"+String(seconds%60).padStart(2,"0");
- s.status.textContent=(s.phase==="recording"?(seconds<2?"● 已開始錄影｜":"● 錄影中｜"):"")+dims+" · "+(p?.fps?p.fps+" FPS":"FPS 未確認")+"｜"+time;
+ s.status.textContent=(s.phase==="recording"?(seconds<2?"● 已開始錄影｜":"● 錄影中｜"):"")+dims+" · "+(p?.fps?p.fps+" FPS":"FPS 未確認")+"｜"+time+(landscapeMismatch?"｜橫向相機：橫拿手機可完整顯示":"");
 }
 function waitPreview(s){
  return new Promise((resolve,reject)=>{
@@ -197,13 +235,15 @@ async function start(s){
  if(active)return;
  const ctx=context(s.kind);if(!ctx)return;
  if(!w.isSecureContext||!navigator.mediaDevices?.getUserMedia||!w.MediaRecorder){s.note.hidden=false;s.note.textContent="此瀏覽器不支援網頁高畫質錄影，請用 Safari 或從相簿選取原影片。";return}
- s.context=ctx;s.previous=hook.getFile(s.kind);s.recorder=null;s.stream=null;s.chunks=[];s.bytes=0;s.previewFrameSeen=false;s.note.hidden=true;s.button.disabled=true;s.controls.hidden=false;phase(s,"opening");s.status.textContent="正在開啟相機…｜00:00";
+ s.context=ctx;s.portrait=viewPortrait();s.previous=hook.getFile(s.kind);s.recorder=null;s.stream=null;s.chunks=[];s.bytes=0;s.previewFrameSeen=false;s.note.hidden=true;s.button.disabled=true;s.controls.hidden=false;phase(s,"opening");s.status.textContent="正在開啟相機…｜00:00";
  active=s;
  try{
   const stream=await acquirePreferred(s);if(!same(s)){stream.getTracks().forEach(t=>t.stop());close(s);return}
   s.stream=stream;const track=stream.getVideoTracks()[0];if(!track)throw Error("找不到相機");
   // Retain the original 1x zoom normalization from the Nov 25 capture.
-  try{const caps=track.getCapabilities?.();if(caps?.zoom&&caps.zoom.min<=1&&caps.zoom.max>=1)await track.applyConstraints({advanced:[{zoom:1}]})}catch(_){}
+  await normalizeZoom(track);
+  if(!same(s)){close(s);return}
+  await preferOrientation(s,track);
   if(!same(s)){close(s);return}
   const settings=await preferTrack60(s,track);
   if(!same(s)){close(s);return}
@@ -261,5 +301,5 @@ for(const kind of ["report","repair"]){
 d.addEventListener("visibilitychange",()=>{if(d.hidden&&active?.stream)close(active,"錄影已中斷，原影片仍保留。")});
 w.addEventListener("pagehide",()=>{if(active)close(active)});
 d.addEventListener("click",event=>{if(active&&event.target?.closest?.("#submitBtn,#saveRepairBtn,#completeRepairBtn")){event.preventDefault();event.stopImmediatePropagation()}},true);
-w.__repairCameraMode="baseline-1125-normal-view-v4";
+w.__repairCameraMode="baseline-1125-portrait-v5";
 })();
