@@ -228,6 +228,16 @@
     }
     return fastHealthRefresh;
   }
+  // Start read-only health/auth work while the formal MR is being created.
+  // No upload, slot reservation or new order is authorized by this helper.
+  async function prepareUpload(){
+    try{
+      const access=await preflight();
+      if(!access.productionAllowed)return false;
+      await refreshFastHealth_(access);
+      return true;
+    }catch(_){return false;}
+  }
   async function preflight() {
     if(!VALID)throw new Error('V4 免登入附件接收器尚未設定，不能宣稱附件已備份');
     // Avoid repeating health and guest-auth network roundtrips when a page
@@ -322,7 +332,7 @@
     // Only the server can enable real uploads. QA authorization never enables
     // uploads in the formal, unflagged repair website.
     if(qaMode?result.qaAllowed:result.productionAllowed){
-      window.repairDrive={enabled:true,preflight,uploadFiles,videoFiles,clearVideo};
+      window.repairDrive={enabled:true,preflight,prepareUpload,uploadFiles,videoFiles,clearVideo};
       if(!qaMode && window.repairVideoTestBridge?.showAuthorized)
         window.repairVideoTestBridge.showAuthorized();
     }
@@ -369,7 +379,7 @@
         if(!result.productionAllowed)throw new Error('公開附件接收器尚未就緒');
         // This is set again here to eliminate a race with the initial
         // preflight's asynchronous UI initialization.
-        window.repairDrive={enabled:true,preflight,uploadFiles,videoFiles,clearVideo};
+        window.repairDrive={enabled:true,preflight,prepareUpload,uploadFiles,videoFiles,clearVideo};
         if(window.repairVideoTestBridge?.showAuthorized)
           window.repairVideoTestBridge.showAuthorized();
         button.disabled=false;
