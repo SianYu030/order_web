@@ -2605,6 +2605,8 @@ el("submitBtn").onclick=async()=>{
     // Begin local file integrity work while the verified order is being created.
     if(relaySelection.lineMode==="relay-v2"&&reportMediaFiles.length){
       try{window.repairFastIntakeV1?.warmHashes?.(reportMediaFiles);}catch(_){/* Normal upload still verifies every byte. */}
+      // Overlap read-only receiver readiness with order creation, never start media upload before MR verification.
+      void window.repairDrive?.prepareUpload?.();
     }
     const data=await orderRequest;
 
@@ -2984,7 +2986,7 @@ document.addEventListener("click",function(ev){
 <script src="./v10_version_gate.js?v=20261128-close-no-line-v1" defer></script>
 <script src="./repair-drive-bridge.js?v=20261111-v4-isolated" defer></script>
 <script src="./repair-fast-intake-client.js?v=20261128-warm-hash-v1" defer></script>
-<script src="./repair-direct-upload.js?v=20261128-heartbeat-recheck-v1" defer></script>
+<script src="./repair-direct-upload.js?v=20261129-submit-prewarm-v1" defer></script>
 <script src="./maintenance-report.js?v=20261127-machine-picker-v4" defer></script>
 <script src="./camera-bridge-formal.js?v=20261129-portrait-v5" defer></script>
 
