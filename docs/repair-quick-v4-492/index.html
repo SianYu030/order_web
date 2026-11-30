@@ -716,13 +716,13 @@ html:has(.video-record-controls:not([hidden])),body:has(.video-record-controls:n
 
     <section class="card hidden" id="areaCard">
       <h2>③ 選擇區域</h2>
-      <div class="hint">有分區的部門先選區域</div>
+      <div class="hint" id="areaHint">請選擇報修區域</div>
       <div class="grid" id="areaGrid"></div>
     </section>
 
     <section class="card hidden" id="machineCard">
       <h2>④ 選擇機台</h2>
-      <div class="hint">可以直接點，也可以搜尋機台名稱</div>
+      <div class="hint" id="machineHint">可以直接點，也可以搜尋機台名稱</div>
       <input class="search" id="machineSearch" placeholder="🔎 搜尋機台名稱">
       <div class="grid machine-grid" id="machineGrid"></div>
     </section>
@@ -2153,13 +2153,15 @@ function choosePerson(p){
   updateIssueMode();
   const areas=Object.keys(DATA[state.dept].areas);
   el("areaGrid").innerHTML="";
+  areas.forEach(a=>el("areaGrid").appendChild(button(a,"choice",()=>chooseArea(a))));
+  el("areaCard").classList.remove("hidden");
+  el("areaHint").textContent=areas.length===1?"此部門只有一個區域，已自動選取":areas.length?"請選擇報修區域":"此部門尚未設定啟用的區域，請聯絡管理員";
   if(areas.length===1){
     state.area=areas[0];
+    el("areaGrid").firstElementChild.classList.add("sel");
     showMachines();
-    scrollToNextStep_("machineCard");
+    scrollToNextStep_("areaCard");
   }else{
-    areas.forEach(a=>el("areaGrid").appendChild(button(a,"choice",()=>chooseArea(a))));
-    el("areaCard").classList.remove("hidden");
     scrollToNextStep_("areaCard");
   }
   update();
@@ -2191,6 +2193,7 @@ function renderMachines(){
   const normal=DATA[state.dept].areas[state.area]||[];
   const normalOnly=normal.filter(x=>x!==SPECIAL_MACHINE);
   const all=canUseSpecialMachine_() ? [SPECIAL_MACHINE,...normalOnly] : normalOnly;
+  el("machineHint").textContent=normalOnly.length?"可以直接點，也可以搜尋機台名稱":"此區域尚未設定啟用的機台"+(all.length?"，可選擇特殊作業":"，請聯絡管理員新增設備");
   const list=all.filter(x=>x.toLowerCase().includes(q));
   el("machineGrid").innerHTML="";
   list.forEach(m=>{
