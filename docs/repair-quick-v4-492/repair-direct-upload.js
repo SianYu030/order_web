@@ -126,7 +126,18 @@
     set(key,value){storageSet('repairFastResumeV1:'+key,value);},
     delete(key){storageDel('repairFastResumeV1:'+key);}
   };
-  async function fastNewReady_(){
+  let fastHealthFlight=null,fastHealthSnapshot=null,fastHealthSnapshotAt=0;
+  function fastNewReady_(){
+    if(fastHealthFlight)return fastHealthFlight;
+    if(fastHealthSnapshot?.ready===true&&Date.now()-fastHealthSnapshotAt<15000)return Promise.resolve(fastHealthSnapshot);
+    const task=fetchFastHealth_().then(result=>{
+      fastHealthSnapshot=result.ready===true?result:null;
+      fastHealthSnapshotAt=Date.now();return result;
+    });
+    fastHealthFlight=task.finally(()=>{fastHealthFlight=null});
+    return fastHealthFlight;
+  }
+  async function fetchFastHealth_(){
     const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),3500);
     try{const r=await fetch(FAST_API+'?op=health',{cache:'no-store',credentials:'omit',signal:ctl.signal});const j=await r.json();return {ready:r.ok&&j.ok===true&&j.acceptNew===true&&j.lineReady===true&&j.archiveReady===true&&j.capacitySlots===256&&j.capacityBytes===681574400&&j.capacityTests===4,batch:j.batchV2===true};}
     catch(_){return {ready:false,batch:false};}finally{clearTimeout(timer);}
@@ -223,7 +234,7 @@
       fastHealthRefresh=fastNewReady_().then(cloud=>{
         const refreshed={...access,fastIntakeReady:receiverFastCaps.intake&&cloud.ready,fastBatchV2:receiverFastCaps.batch&&cloud.ready&&cloud.batch};
         if(preflightCache===access)preflightCache=refreshed;
-        fastHealthAt=Date.now();return refreshed;
+        fastHealthAt=cloud.ready===true?fastHealthSnapshotAt:0;return refreshed;
       }).finally(()=>{fastHealthRefresh=null});
     }
     return fastHealthRefresh;
@@ -272,7 +283,8 @@
       receiverFastCaps={intake:result.fastIntakeReady===true,batch:result.fastBatchV2===true};
       result.fastIntakeReady=receiverFastCaps.intake&&cloudHealth.ready;
       result.fastBatchV2=receiverFastCaps.batch&&cloudHealth.ready&&cloudHealth.batch;
-      fastHealthAt=Date.now();
+      // Timestamp the actual cloud check, not the later completion of GAS auth.
+      fastHealthAt=fastHealthSnapshot?.ready===true?fastHealthSnapshotAt:0;
       preflightCache=result;
       preflightCacheAt=Date.now();
       return result;
