@@ -197,32 +197,43 @@
     return value === "" || value === null || value === undefined || !Number.isFinite(n) ? null : n;
   }
   function formatHours(n) { return Number(n).toString() + " 小時"; }
-  var COMP_MARK="（加班換補休）";
+  var COMP_MARK="（加班換補休）",SUPPORT_MARK="［OT-TYPE:SUPPORT-V1］";
+  function isSupportReason(reason){return String(reason||"").trimEnd().endsWith("\n"+SUPPORT_MARK);}
+  function maySupport(person){return PORTAL==="employee"&&$("department").value==="E4"&&!!person&&person.remote===true&&String(person.code||"")==="3045";}
+  function syncSupportOption(person){
+    var label=$("supportOvertimeOption");
+    if(!label)return;
+    var allowed=maySupport(person),radio=label.querySelector("input");
+    if(!allowed&&radio.checked)setOvertimeType("normal");
+    radio.disabled=!allowed;
+    label.hidden=!allowed;
+    label.parentElement.classList.toggle("has-support",allowed);
+  }
   function isCompReason(reason){return String(reason||"").trimEnd().endsWith("\n"+COMP_MARK);}
   function stripCompReason(reason){
     var value=String(reason||"").trim();
-    while(isCompReason(value))value=value.slice(0,-COMP_MARK.length-1).trimEnd();
+    while(isCompReason(value)||isSupportReason(value))value=value.slice(0,-(isCompReason(value)?COMP_MARK.length:SUPPORT_MARK.length)-1).trimEnd();
     return value;
   }
-  function overtimeType(){return document.querySelector('input[name="overtimeType"]:checked')?.value==="comp"?"comp":"normal";}
+  function overtimeType(){var value=document.querySelector('input[name="overtimeType"]:checked')?.value;return value==="support"&&maySupport(chosenPerson())?"support":value==="comp"?"comp":"normal";}
   function setOvertimeType(value){
-    var input=document.querySelector('input[name="overtimeType"][value="'+(value==="comp"?"comp":"normal")+'"]');
+    var input=document.querySelector('input[name="overtimeType"][value="'+(value==="support"?"support":value==="comp"?"comp":"normal")+'"]');
     if(input)input.checked=true;
   }
-  function reasonWithType(reason,type){return stripCompReason(reason)+(type==="comp"?"\n"+COMP_MARK:"");}
+  function reasonWithType(reason,type){return stripCompReason(reason)+(type==="comp"?"\n"+COMP_MARK:type==="support"?"\n"+SUPPORT_MARK:"");}
   function markComp(node,reason){if(node)node.classList.toggle("comp-hours",isCompReason(reason));}
   // Native Google Sheets Notes are plain text; apply line-level color only in the web UI.
   function renderOvertimeReason(node,reason,prefix){
     if(!node)return;
-    var raw=String(reason||"").trimEnd(),comp=isCompReason(raw);
-    var base=comp?raw.slice(0,-COMP_MARK.length-1):raw;
+    var raw=String(reason||"").trimEnd(),comp=isCompReason(raw),support=isSupportReason(raw);
+    var base=support?raw.slice(0,-SUPPORT_MARK.length-1):comp?raw.slice(0,-COMP_MARK.length-1):raw;
     node.replaceChildren();
     node.classList.add("overtime-reason-lines");
     node.append(document.createTextNode(String(prefix||"")+base));
-    if(comp){
+    if(comp||support){
       var line=document.createElement("span");
-      line.className="comp-reason-line";
-      line.textContent=COMP_MARK;
+      line.className=comp?"comp-reason-line":"support-reason-line";
+      line.textContent=comp?COMP_MARK:"（支援加班）";
       node.append(line);
     }
   }
@@ -384,6 +395,7 @@
   function updatePreview() {
     if (!$("day").value) return;
     var p = dateParts(), person = chosenPerson();
+    syncSupportOption(person);
     $("weekdayText").textContent = WEEKDAYS[dayOfWeek(p)] + " · " + getDayType(p) + (hasGoogle() ? "（以原表為準）" : "（展示推算）");
     $("summaryDate").textContent = dateString(p) + "（" + ["日","一","二","三","四","五","六"][dayOfWeek(p)] + "）";
     $("summaryDept").textContent = DEPT_LABEL[$("department").value] || "尚未選擇";
@@ -391,7 +403,7 @@
     var hours = numberOrNull($("hours").value);
     $("summaryHours").textContent = hours === null ? "尚未填寫" : formatHours(hours);
     var type=overtimeType(),baseReason=stripCompReason($("reason").value);
-    if($("summaryOvertimeType"))$("summaryOvertimeType").textContent=type==="comp"?"加班換補休":"一般加班";
+    if($("summaryOvertimeType"))$("summaryOvertimeType").textContent=type==="support"?"支援加班":type==="comp"?"加班換補休":"一般加班";
     renderOvertimeReason($("summaryReason"),baseReason ? reasonWithType(baseReason,type) : "尚未填寫");
     markComp($("summaryHours"),type==="comp"?"x\n"+COMP_MARK:"");
   }
@@ -791,7 +803,7 @@
     var item=await getPendingById(id);
     if(!item||item.row[15]!=="待核准")throw Error("這筆申請已核准、駁回或不存在。");
     var row=item.row,ctx=await locateApprovedCell(row),hours=Number(row[7]),reason=String(row[8]||"").trim();
-    if(isCompReason(reason))throw Error("加班換補休請使用主管後端審核清單，禁止舊版直接寫入。");
+    if(isCompReason(reason)||isSupportReason(reason))throw Error("特殊加班類型請使用主管後端審核清單，禁止舊版直接寫入。");
     if(!(hours>=0.5&&hours<=24&&Math.round(hours*2)===hours*2) ||
        !reason || reason.length>1600)throw Error("申請時數或原因不符合規則。");
     var old=await getValues(ctx.sheetName,ctx.range,true);
@@ -1021,13 +1033,13 @@
         if(receipt && (receipt.date!==entry.date||receipt.department!==backendDepartment(entry.department)||receipt.public_key!==entry.person.id))
           throw Error("修改原申請時，日期與員工不可變更；請重新選擇原本的申請。");
         const yes=await confirmAction((receipt?"修改待同步加班申請：\n":"送出加班申請至公司後端：\n")+
-          dateString(entry.p)+" · "+entry.person.name+"\n"+formatHours(entry.hours)+"\n原因："+entry.reason+
+          dateString(entry.p)+" · "+entry.person.name+"\n"+formatHours(entry.hours)+"\n類型："+(entry.overtime_type==="support"?"支援加班":entry.overtime_type==="comp"?"加班換補休":"一般加班")+"\n原因："+stripCompReason(entry.reason)+
           "\n申請先送公司後端，Google 待同步成功後才會進入正式月檢視。主管核准前不會更動工時。");
         if(!yes)return;
         const result=receipt ?
-          await window.OvertimeApi.update({id:receipt.id,receipt_token:receipt.receipt_token,hours:entry.hours,reason:entry.reason,overtime_type:entry.overtime_type}) :
+          await window.OvertimeApi.update({id:receipt.id,receipt_token:receipt.receipt_token,hours:entry.hours,reason:entry.reason,overtime_type:entry.overtime_type,support_protocol:1}) :
           await window.OvertimeApi.submit({department:backendDepartment(entry.department),roster_key:entry.person.id,
-            employee_name:entry.person.name,date:entry.date,hours:entry.hours,reason:entry.reason,overtime_type:entry.overtime_type});
+            employee_name:entry.person.name,date:entry.date,hours:entry.hours,reason:entry.reason,overtime_type:entry.overtime_type,support_protocol:1});
         const saved=receipt ? true : window.OvertimeApi.save(result.record,result.receipt_token,entry.person.id);
         state.editKey="";
         showReceiptPage(result.record,entry,saved,receipt?receipt.receipt_token:result.receipt_token);
@@ -1068,7 +1080,7 @@
       card.className = "history-card";
       var left = document.createElement("div");
       var heading = document.createElement("strong");
-      heading.textContent = entry.date.replace(/-/g, "/") + "  " + (isCompReason(entry.reason)?"加班換補休":entry.kind) + " " + formatHours(entry.hours);
+      heading.textContent = entry.date.replace(/-/g, "/") + "  " + (isSupportReason(entry.reason)?"支援加班":isCompReason(entry.reason)?"加班換補休":entry.kind) + " " + formatHours(entry.hours);
       markComp(heading,entry.reason);
       var detail = document.createElement("small");
       renderOvertimeReason(detail,entry.reason||"未填原因",entry.status ? "【"+friendlyStatus(entry)+"】 " : "");
@@ -1227,7 +1239,7 @@
     $("day").value = String(Number(entry.date.slice(-2)));
     $("hours").value = String(entry.hours);
     $("reason").value = stripCompReason(entry.reason);
-    setOvertimeType(isCompReason(entry.reason)?"comp":"normal");
+    setOvertimeType(isSupportReason(entry.reason)?"support":isCompReason(entry.reason)?"comp":"normal");
     // 待核准申請的原因直接來自申請來源表，不讀取 對應月表註解。
     state.editKey = entry.remoteId || (entry.date + "|" + entry.kind + "|" + entry.id);
     updatePreview();

@@ -1,5 +1,5 @@
 /**
- * 正道業務加班 Google 同步器 V1.9.7（雙端駁回驗證＋Google Sheets API 讀回＋每 1 分鐘補同步）
+ * 正道業務加班 Google 同步器 V1.9.8（雙端駁回驗證＋Google Sheets API 讀回＋每 1 分鐘補同步）
  * 附掛到正式「2026-加班及請假時數登記表」Google 試算表。
  * 執行者：具備該表編輯權限的廠務室 Google 帳號。
  * 安全：主管核准前只寫「業務假日或臨時加班登記」；原 E4/E5 工時禁止提前修改。
@@ -383,10 +383,17 @@ function otTarget_(ss,r,allowHistorical){
  var sheetName=d.month+"月份"+(r.department==="E4"?"E4":"E5機修課");
  var sheet=ss.getSheetByName(sheetName);
  if(!sheet||(sheet.isSheetHidden()&&allowHistorical!==true))throw Error("找不到原月份表或已封存："+sheetName);
- var dateCol=7+5*(d.day-1),overtimeCol=dateCol+1;
+ var support=otIsSupport_(r.reason);
+ if(support&&(r.department!=="E4"||String(r.employee_id)!=="3045"))
+  throw Error("支援加班僅限指定業助員工，拒絕寫入。");
+ var dateCol=7+5*(d.day-1),overtimeCol=dateCol+(support?2:1);
  if(overtimeCol>sheet.getMaxColumns())throw Error("月份表日期超出原欄位範圍。");
  if(otIso_(sheet.getRange(1,dateCol).getValue())!==r.date)
   throw Error("月份表日期欄不吻合："+sheetName);
+ if(support){
+  var heading=sheet.getRange(6,overtimeCol,2,1).getDisplayValues().map(function(x){return x[0];}).join("").replace(/\s/g,"");
+  if(heading!=="支援加班")throw Error("正式月份表支援加班欄位標題不符，禁止寫入。");
+ }
  var people=sheet.getRange("C8:D180").getValues(),matches=[];
  for(var i=0;i<people.length;i++)
   if(String(people[i][0])===String(r.employee_id)&&String(people[i][1])===r.employee_name)
@@ -621,8 +628,10 @@ function otCellReadApi_(target){
  * 為防重複核准，正式工時與來源表 J 欄在同一個 batchUpdate 內原子寫入。
  */
 function otIsComp_(reason){return String(reason||"").trimEnd().endsWith("\n（加班換補休）");}
+function otIsSupport_(reason){return String(reason||"").trimEnd().endsWith("\n［OT-TYPE:SUPPORT-V1］");}
 function otDisplayNote_(reason){
  var raw=String(reason||"");
+ if(otIsSupport_(raw))return raw.replace(/\n［OT-TYPE:SUPPORT-V1］\s*$/,"").trimEnd();
  return otIsComp_(raw)?raw.replace(/\n（加班換補休）\s*$/,"\n🔴（加班換補休）"):raw;
 }
 function otOvertimeColor_(reason){return {red:otIsComp_(reason)?1:0,green:0,blue:0};}
