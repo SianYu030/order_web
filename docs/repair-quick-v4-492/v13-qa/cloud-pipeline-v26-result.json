@@ -1,0 +1,50 @@
+{
+  "ok": true,
+  "qaOnly": true,
+  "productionSend": false,
+  "sourceBytes": 8605,
+  "remuxBytes": 8355,
+  "previewBytes": 4184,
+  "remuxMeta": {
+    "width": 1920,
+    "height": 1080,
+    "rotation": 0,
+    "sourceBytes": 8605,
+    "outputBytes": 8355,
+    "packetVerification": {
+      "video": {
+        "count": 12,
+        "maxDeltaMs": 0
+      },
+      "audio": {
+        "count": 11,
+        "maxDeltaMs": 0
+      }
+    },
+    "ms": {
+      "remux": 11,
+      "verify": 2
+    }
+  },
+  "previewMeta": {
+    "width": 480,
+    "height": 270,
+    "rotation": 0,
+    "sourceWidth": 1920,
+    "sourceHeight": 1080,
+    "codec": "avc",
+    "keyframeTimestamp": 0,
+    "centerRGB": [
+      250,
+      0,
+      0
+    ],
+    "wasmBytes": 8192000,
+    "ms": 241,
+    "decodeAndJpegMs": 148
+  },
+  "remuxMs": 26,
+  "totalMs": 267,
+  "rotationTests": 4,
+  "actualLinePushes": 0
+}
