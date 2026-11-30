@@ -89,12 +89,14 @@ async function load(){
    const card=element("div","overtime-backend-item");
    const top=element("div","overtime-backend-top");
    const comp=String(x.reason||"").trimEnd().endsWith("\n（加班換補休）");
-   top.append(element("strong",comp?"comp-hours":"",x.date+" · "+x.employee_name+" · "+x.hours+" 小時"+(comp?"（加班換補休）":"")));
+   const support=String(x.reason||"").trimEnd().endsWith("\n［OT-TYPE:SUPPORT-V1］");
+   const displayReason=support?String(x.reason).replace(/\n［OT-TYPE:SUPPORT-V1］\s*$/,"\n（支援加班）"):x.reason;
+   top.append(element("strong",comp?"comp-hours":"",x.date+" · "+x.employee_name+" · "+x.hours+" 小時"+(support?"（支援加班）":comp?"（加班換補休）":"")));
    top.append(element("span","overtime-backend-status",x.status));
    card.append(top);
    const reasonNode=element("p","helper");
    if(window.renderOvertimeReason)window.renderOvertimeReason(reasonNode,x.reason,x.department+"｜");
-   else reasonNode.textContent=x.department+"｜"+x.reason;
+   else reasonNode.textContent=x.department+"｜"+displayReason;
    card.append(reasonNode);
    card.append(element("p","helper small","申請編號："+x.request_no));
    const googleReady=x.status==="待核准"&&x.source_sheet==="業務假日或臨時加班登記"&&
@@ -107,7 +109,7 @@ async function load(){
       approve.type="button";controls.append(approve);
       approve.addEventListener("click",async()=>{
        if(!confirm("確定核准？\n"+x.date+" · "+x.employee_name+
-         "\n加班 "+x.hours+" 小時\n原因："+x.reason+
+         "\n加班 "+x.hours+" 小時\n原因："+displayReason+
          "\n\n核准後由 Google 同步器核對並寫入正式工時；尚未代表已完成寫入。"))return;
        Array.from(controls.querySelectorAll("button")).forEach(b=>b.disabled=true);
        try{await api.approve(x.id);await loadAfterAction("主管核准已送出，正在等待 Google 回寫正式工時。");}
@@ -119,7 +121,7 @@ async function load(){
     reject.type="button";controls.append(reject);
     reject.addEventListener("click",async()=>{
      const warning="確定駁回？\n"+x.date+" · "+x.employee_name+
-       "\n加班 "+x.hours+" 小時\n原因："+x.reason+
+       "\n加班 "+x.hours+" 小時\n原因："+displayReason+
        "\n\n駁回後不會寫入正式工時；已同步至 Google 的申請，會在 Google 確認駁回後從月檢視移除。原申請與操作紀錄仍保留。";
      if(!confirm(warning))return;
      Array.from(controls.querySelectorAll("button")).forEach(b=>b.disabled=true);
