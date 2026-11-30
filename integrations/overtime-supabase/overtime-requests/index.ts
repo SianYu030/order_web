@@ -13,6 +13,19 @@ function parseDate(date:unknown){
 function b64(a:Uint8Array){return btoa(String.fromCharCode(...a)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=/g,"");}
 async function sha256(x:string){const h=new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(x)));return Array.from(h,b=>b.toString(16).padStart(2,"0")).join("");}
 function makeToken(){return b64(crypto.getRandomValues(new Uint8Array(32)));}
+// Reserved transport suffix; the Google sync strips it from the official cell Note.
+const SUPPORT_MARK="［OT-TYPE:SUPPORT-V1］";
+function validOvertimeReason(body:any,department:string,employeeId:unknown,reason:string,previousReason=""){
+ const support=body.overtime_type==="support";
+ if(previousReason.includes(SUPPORT_MARK)&&body.support_protocol!==1)return false;
+ if(!support)return !reason.includes(SUPPORT_MARK);
+ if(body.support_protocol!==1||department!=="E4"||String(employeeId)!=="3045")return false;
+ const suffix="\n"+SUPPORT_MARK;
+ if(!reason.endsWith(suffix))return false;
+ const base=reason.slice(0,-suffix.length).trim();
+ return base.length>0&&!base.includes(SUPPORT_MARK)&&!base.endsWith("（加班換補休）");
+}
+
 // Post a signed wake-up signal only. Google Apps Script ALWAYS pulls the authoritative request
 // again with its own server-side bridge token. No hour/employee fields go to the webhook.
 async function wakeGoogle(id:string,event:"submit"|"approve"|"update"|"reject"){
@@ -107,6 +120,8 @@ Deno.serve(async(req:Request)=>{
    const {data:person}=await db.from("overtime_web_roster").select("employee_id,employee_name,enabled").eq("department",department).eq("public_key",roster_key).maybeSingle();
    if(!person?.enabled||person.employee_name!==employee_name)return response({ok:false,error:"員工資料與正式名冊不一致"},400,origin);
    const employee_id=person.employee_id;
+   if(!validOvertimeReason(body,department,employee_id,reason))
+     return response({ok:false,error:"支援加班類型或員工資格不符合規則"},400,origin);
    if(!await rate(req))return response({ok:false,error:"送出次數過多，請稍後再試"},429,origin);
    const {data:existing,error:checkError}=await db.from("overtime_web_requests").select("id,status").eq("department",department).eq("employee_id",employee_id).eq("work_date",date).not("status","in",'("已駁回","已取消")').maybeSingle();
    if(checkError)throw checkError;
@@ -182,6 +197,8 @@ Deno.serve(async(req:Request)=>{
    const hash=await sha256(token);
    const {data:existing}=await db.from("overtime_web_requests").select("*").eq("id",id).eq("receipt_hash",hash).maybeSingle();
    if(!existing)return response({ok:false,error:"沒有此申請的修改權限"},403,origin);
+   if(!validOvertimeReason(body,String(existing.department),existing.employee_id,reason,String(existing.reason||"")))
+     return response({ok:false,error:"支援加班類型或員工資格不符合規則"},400,origin);
    if(existing.status!=="待同步")return response({ok:false,error:"申請已進入同步或主管審核，不可自行修改"},409,origin);
    if(!await rate(req))return response({ok:false,error:"操作頻率過高，請稍後再試"},429,origin);
    const {data:record,error}=await db.from("overtime_web_requests").update({hours,reason,updated_at:new Date().toISOString()})
