@@ -245,9 +245,69 @@ function renderMachineHistory(){
  }).join("");
  panel.innerHTML='<div class="mr-listhead"><h3>'+esc((selected?.dept||"未明示")+"｜"+(selected?.name||"機台")+" 維修履歷")+'</h3><span class="mr-muted">'+esc(state.machinePeriod==="all"?"全部歷史月份":state.month)+'</span></div><div class="mr-machine-summary"><span>維修紀錄 <b>'+items.length+'</b> 件</span><span>已完成 <b>'+done+'</b> 件</span><span>含零件相關文字 <b>'+parts+'</b> 件</span></div>'+(items.length?'<div class="mr-tablescroll"><table class="mr-history-table"><thead><tr>'+["工單／日期","狀態／類型","故障描述","實際維修內容","更換零件／相關紀錄","處理人／工時"].map(x=>'<th>'+esc(x)+'</th>').join("")+'</tr></thead><tbody>'+rows+'</tbody></table></div>':'<div class="mr-empty">目前查詢範圍沒有該機台的維修紀錄。</div>')+(pages>1?'<div class="mr-pager"><button type="button" data-machine-page="-1" '+(state.machinePage===0?"disabled":"")+'>上一頁</button><span>第 '+(state.machinePage+1)+'／'+pages+' 頁，共 '+items.length+' 筆</span><button type="button" data-machine-page="1" '+(state.machinePage>=pages-1?"disabled":"")+'>下一頁</button></div>':'')+'<div class="mr-data-note">月報依上方月份統計，履歷預設顯示全部月份。零件欄摘錄維修內容與可取得的備註原文，可能包含請購、待更換或建議，非確認已更換清冊。同一廠區可確認的舊名稱已對應至現行設備；無法確認的資料集中在待歸類歷史紀錄，原始名稱保留於履歷明細。W8 舊 330 裁板機紀錄不自動併入 380；設備實體是否相同需另行確認。</div>';
 }
+
+function reportDepartments(){
+ const result=new Set();
+ if(typeof DATA!=="undefined")Object.keys(DATA).forEach(d=>result.add(d));
+ for(const o of state.orders){const d=String(o.dept||"").trim();if(d)result.add(d)}
+ return ["全部",...[...result].filter(d=>d!=="全部")];
+}
+function refreshReportDepartments(){
+ const box=$("mrDepts");if(!box)return;
+ const depts=reportDepartments();
+ if(state.dept!=="全部"&&!depts.includes(state.dept))depts.push(state.dept);
+ const old=Array.from(box.querySelectorAll("button")).map(b=>b.dataset.dept);
+ if(JSON.stringify(old)!==JSON.stringify(depts))box.innerHTML=depts.map(n=>'<button type="button" data-dept="'+esc(n)+'">'+esc(n)+'</button>').join("");
+}
+function pdfTable(title,headers,rows,note=""){
+ return '<section class="pdf-section"><h2>'+esc(title)+' <small>共 '+rows.length+' 筆</small></h2>'+(rows.length?'<table><thead><tr>'+headers.map(h=>'<th scope="col">'+esc(h)+'</th>').join("")+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(v=>'<td>'+esc(v==null||v===""?"未登錄":v)+'</td>').join("")+'</tr>').join("")+'</tbody></table>':'<p class="empty">無符合條件的紀錄。</p>')+(note?'<p class="footnote">'+esc(note)+'</p>':"")+'</section>';
+}
+function pdfHours(o){
+ if(o._history&&o.historyHours==null||!o._history&&!String(o.work||"").trim())return "未登錄";
+ return workHours(o).toFixed(1);
+}
+function buildPdfReport(){
+ const {regular,monthly,special,open,done}=getScoped();
+ const historyPending=monthly.filter(o=>o._history&&!isDone(o));
+ const total=monthly.length,hours=monthly.reduce((n,o)=>n+workHours(o),0),rate=total?(done.length/total*100).toFixed(1):"0.0";
+ const stop=monthly.filter(o=>String(o.stop||"").trim()==="是").length;
+ const unknown=monthly.filter(o=>pdfHours(o)==="未登錄").length;
+ const machine=state.machine?machineOptions().find(x=>x.key===state.machine):null;
+ const month=state.month.slice(0,4)+"年"+Number(state.month.slice(5))+"月";
+ const scope=state.dept==="全部"?"全部廠區":state.dept;
+ const heading=month+" 設備維修月報";
+ const fileName=(month+"_設備維修月報_"+scope+(machine?"_"+machine.name:"")).replace(/[\\/:*?"<>|]/g,"_");
+ const stamp=new Date(state.syncedAt).toLocaleString("zh-TW",{timeZone:"Asia/Taipei"});
+ const created=new Date().toLocaleString("zh-TW",{timeZone:"Asia/Taipei"});
+ const kpis=[["報修總數",total+" 件","所選月份"],["已完成",done.length+" 件","依報修月份"],["未結工單",open.length+" 件","跨月／跨年"],["通報停機",stop+" 件","報修時勾選"],["登錄維修工時",hours.toFixed(1)+" 小時",unknown?"另有 "+unknown+" 筆未登錄":"非停機時數"],["完成率",rate+"%","所選月份工單"],["特殊作業",special.length+" 件","另列統計"]];
+ const barMax=Math.max(1,...countsBy(monthly,"dept").map(x=>x[1]));
+ const bars=countsBy(monthly,"dept").map(([name,n])=>'<div class="bar-row"><span>'+esc(name)+'</span><b>'+n+' 件</b></div><div class="bar-track"><i style="width:'+(n/barMax*100)+'%"></i></div>').join("")||'<p class="empty">本月無設備報修。</p>';
+ const types=countsBy(monthly,"type").map(([name,n],i)=>'<div class="bar-row"><span><i class="dot" style="background:'+colors[i%colors.length]+'"></i>'+esc(name)+'</span><b>'+n+' 件 / '+(n/total*100).toFixed(1)+'%</b></div>').join("")||'<p class="empty">無資料。</p>';
+ const top=panelTop(monthly);
+ const summary='<section class="summary"><header><div class="eyebrow">大成鋼 ｜ 正道系統櫥櫃部 ｜ 機修課</div><h1>'+esc(heading)+'</h1><p>統計範圍：'+esc(scope)+(machine?" ｜ 設備："+esc(machine.name):"")+'</p><p class="stamp">資料同步：'+esc(stamp)+' ｜ 匯出時間：'+esc(created)+'</p></header><div class="kpis">'+kpis.map(([name,value,note])=>'<div class="kpi"><span>'+esc(name)+'</span><strong>'+esc(value)+'</strong><small>'+esc(note)+'</small></div>').join("")+'</div><div class="charts"><article><h3>各廠區報修件數</h3>'+bars+'</article><article><h3>維修類型占比</h3>'+types+'</article><article><h3>設備維修排行 Top 5</h3>'+top+'</article><article><h3>近六個月報修趨勢</h3>'+panelTrend(regular)+'</article></div><p class="footnote">統計口徑：設備報修與特殊作業分開計算；未結工單跨月份及年度；已完成依報修月份歸類；工時為登錄維修工時，不代表停機時數。'+(state.machineCategory!=="all"&&!machine?" 設備類別僅篩選機台選單，未選機台時統計仍為所選廠區全部設備。":"")+'</p><p class="footnote">資料來源：正式機修維修單及歷史維修資料。</p></section>';
+ const details=pdfTable("已完成工單（所選月份）",["工單編號","報修日期","廠區","機台設備","維修內容","處理人","工時（小時）"],done.map(o=>[o.no,recordDate(o)||orderMonth(o),o.dept,displayMachine(o),o.content||o.issue,o.technician,pdfHours(o)]),"依報修月份歸類，非實際結案月份；未登錄工時不推定為零。")+
+ pdfTable("未完成工單（全部未結）",["工單編號","報修日期","廠區","機台設備","異常描述","狀態","累計天數"],open.map(o=>[o.no,recordDate(o),o.dept,displayMachine(o),o.issue||o.content,o.status||"待處理",overdue(o)]),"跨月份、跨年度未結案件全數納入，不受報告月份限制。")+
+ pdfTable("現場人員臨時需求以及特殊作業（所選月份）",["工單編號","報修日期","工作內容","申請人","廠區","處理狀態"],special.map(o=>[o.no,recordDate(o)||orderMonth(o),o.content||o.issue,o.person,o.dept,o.status||"待處理"]),"特殊作業不併入設備維修 KPI。")+
+ (historyPending.length?pdfTable("歷史狀態待核對",["工單編號","報修日期","廠區","設備","原始狀態"],historyPending.map(o=>[o.no,recordDate(o)||orderMonth(o),o.dept,o.machine,o.status]),"封存狀態待核對，不計入目前未結工單。"):"")+
+ (machine?pdfTable("設備維修履歷｜"+machine.name+"（"+(state.machinePeriod==="all"?"全部歷史月份":month)+"）",["工單／日期","原始設備","狀態／類型","故障描述","實際維修內容","零件／備註","處理人／工時"],machineHistory().map(o=>[o.no+"\n"+(recordDate(o)||orderMonth(o)),o.machine,(o.status||"未登錄")+"\n"+(o.type||"未分類"),o.issue,o.content,[...repairParts(o),o.note||""].filter(Boolean).join("\n"),(o.technician||"未登錄")+"\n"+pdfHours(o)+" 小時"]),"零件欄為原始文字摘錄，含請購及待更換等情況，非確認更換清冊。"):"");
+ const style='@page{size:A4 landscape;margin:12mm 11mm 14mm;@bottom-center{content:"第 " counter(page) " 頁 / 共 " counter(pages) " 頁";font-size:9pt;color:#526779}}*{box-sizing:border-box}html{color-scheme:light}body{margin:0;color:#183b53;font-family:"Noto Sans TC","Microsoft JhengHei","PingFang TC",Arial,sans-serif;font-size:10pt;line-height:1.5;background:#e9eef2}main{max-width:1100px;margin:16px auto;background:white;padding:20px}header{border-bottom:3px solid #214e72;padding:0 0 10px;margin-bottom:14px}.eyebrow{font-size:11pt;color:#426680;font-weight:700}h1{font-size:24pt;margin:5px 0;color:#193e5e}header p{margin:3px 0}.stamp,.footnote{font-size:9pt;color:#526779}.kpis{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:7px;margin:12px 0}.kpi{border:1px solid #d9e3ed;border-top:3px solid #346c9d;border-radius:5px;padding:8px;background:#f4f8fb}.kpi span,.kpi small{display:block;font-size:9pt}.kpi strong{display:block;font-size:17pt;color:#173e62;margin:5px 0;overflow-wrap:anywhere}.kpi:nth-child(2){border-top-color:#31946c}.kpi:nth-child(3),.kpi:nth-child(7){border-top-color:#cc8528}.kpi:nth-child(4){border-top-color:#c75050}.kpi:nth-child(5){border-top-color:#855daf}.kpi:nth-child(6){border-top-color:#29948a}.charts{display:grid;grid-template-columns:1fr 1fr;gap:10px}.charts article{border:1px solid #d9e3ed;border-radius:5px;padding:10px;break-inside:avoid;min-width:0}h3{font-size:12pt;color:#214e72;margin:0 0 7px}.bar-row,.mr-pair{display:flex;justify-content:space-between;gap:8px;margin:4px 0}.bar-row span,.mr-pair span{min-width:0;overflow-wrap:anywhere}.bar-track{height:6px;background:#e1eaf4;margin-bottom:7px}.bar-track i{display:block;background:#2169b1;height:100%}.dot{display:inline-block;height:9px;width:9px;margin-right:5px;border-radius:50%}.mr-chart{width:100%;max-height:105px}.mr-chart-labels{display:flex;justify-content:space-between;font-size:9pt;padding:0 5px}.pdf-section{margin:16px 0}.pdf-section h2{font-size:14pt;color:#214e72;border-bottom:2px solid #91acc3;margin:0 0 8px;padding-bottom:4px;break-after:avoid}.pdf-section h2 small{font-size:10pt;font-weight:400}table{border-collapse:collapse;width:100%;table-layout:auto;font-size:9.5pt}th,td{border:1px solid #d5e0e9;padding:6px 7px;vertical-align:top;overflow-wrap:anywhere;white-space:pre-wrap}th{text-align:left;background:#e3edf5;color:#254b6a}td:first-child{font-weight:700;color:#234e75}tr:nth-child(even){background:#f7f9fb}thead{display:table-header-group}tr{break-inside:avoid}p.empty{color:#667887}.toolbar{display:flex;gap:12px;align-items:center;justify-content:center;position:sticky;top:0;background:white;padding:12px;box-shadow:0 2px 6px #0002;z-index:2}.toolbar button{background:#214e72;color:white;border:0;padding:10px 18px;border-radius:6px;font:inherit;cursor:pointer;font-weight:700}.toolbar span{font-size:10pt}@media(max-width:700px){main{padding:12px;margin:0}.kpis{grid-template-columns:repeat(2,1fr)}.charts{grid-template-columns:1fr}.toolbar{flex-wrap:wrap}table{font-size:8pt}th,td{padding:3px}}@media print{html,body{background:#fff!important;margin:0!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}.toolbar{display:none!important}main{max-width:none;margin:0;padding:0}.kpis{grid-template-columns:repeat(7,minmax(0,1fr))}.charts{grid-template-columns:1fr 1fr}.summary{break-after:page}.pdf-section{break-inside:auto}table{font-size:9.5pt}th,td{padding:6px 7px}}';
+ return {fileName,html:'<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(fileName)+'</title><style>'+style+'</style></head><body><div class="toolbar"><button id="printPdf" type="button">列印／儲存 PDF</button><span>列印目的地選擇「另存為 PDF」；紙張 A4 橫式。</span></div><main>'+summary+details+'</main></body></html>'};
+}
+let pdfWindow=null;
+function closePdfPreview(){if(pdfWindow&&!pdfWindow.closed)try{pdfWindow.close()}catch(_){}pdfWindow=null}
+function exportPdf(){
+ try{if(typeof v10AuthToken_!=="function"||!v10AuthToken_())throw Error("請先重新登入維修工作台");if(!state.loaded||state.busy||state.error)throw Error("請先完成最新月報資料同步，再匯出 PDF。");
+ const report=buildPdfReport();
+ closePdfPreview();const w=window.open("","_blank");if(!w)throw Error("瀏覽器封鎖預覽視窗，請允許彈出視窗後重試。");
+ pdfWindow=w;w.document.open();w.document.write(report.html);w.document.close();w.opener=null;w.document.getElementById("printPdf").onclick=()=>w.print();w.focus();
+ }catch(e){alert(e.message||"無法產生 PDF 預覽")}
+}
+
 function render(){
  if(!root)return;
+ refreshReportDepartments();
  renderMachineHistory();
+ if($("mrExportPdf"))$("mrExportPdf").disabled=!state.loaded||state.busy||!!state.error;
  const {regular,monthly,special,open,done}=getScoped();
  const historyPending=monthly.filter(o=>o._history&&!isDone(o));
  const unknownHours=monthly.filter(o=>o._history&&o.historyHours==null).length;
@@ -282,7 +342,7 @@ function make(){
  if(initialised)return;
  root=$("monthlyReportRoot");if(!root)return;
  root.innerHTML='<div class="mr-title"><div><h2>' + mrSvgIcon("wrench") + '維修月報</h2><p>設備維修統計與'+esc(SPECIAL)+'</p></div><span class="mr-last">資料來源：正式機修維修單及歷史維修資料</span></div>'+
- '<div class="mr-control"><label for="mrMonth">月份</label><div class="mr-month"><button type="button" id="mrMonthPrev" aria-label="上一個月" title="上一個月"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button><input id="mrMonth" type="month"><button type="button" id="mrMonthNext" aria-label="下一個月" title="下一個月"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button></div><label>廠區</label><div id="mrDepts" class="mr-dept">'+["全部","E3","E4","E5","W8","W8整修&組立","空壓機室"].map(n=>'<button type="button" data-dept="'+esc(n)+'">'+esc(n)+'</button>').join("")+'</div><button class="mr-reload" type="button" id="mrReload">↻ 更新資料</button><div class="mr-machine-control"><label for="mrMachineCategory">類別</label><select id="mrMachineCategory"><option value="all">全部設備類別</option></select><label for="mrMachine">機台</label><select id="mrMachine"><option value="">全部機台</option></select><label for="mrMachinePeriod">履歷範圍</label><select id="mrMachinePeriod"><option value="all">全部歷史月份</option><option value="month">所選月份</option></select></div></div>'+
+ '<div class="mr-control"><label for="mrMonth">月份</label><div class="mr-month"><button type="button" id="mrMonthPrev" aria-label="上一個月" title="上一個月"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button><input id="mrMonth" type="month"><button type="button" id="mrMonthNext" aria-label="下一個月" title="下一個月"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button></div><label>廠區</label><div id="mrDepts" class="mr-dept">'+["全部","E3","E4","E5","W8","W8整修&組立","空壓機室"].map(n=>'<button type="button" data-dept="'+esc(n)+'">'+esc(n)+'</button>').join("")+'</div><button class="mr-reload" type="button" id="mrReload">↻ 更新資料</button><button class="mr-reload" type="button" id="mrExportPdf" disabled style="background:#214e72">匯出 PDF</button><div class="mr-machine-control"><label for="mrMachineCategory">類別</label><select id="mrMachineCategory"><option value="all">全部設備類別</option></select><label for="mrMachine">機台</label><select id="mrMachine"><option value="">全部機台</option></select><label for="mrMachinePeriod">履歷範圍</label><select id="mrMachinePeriod"><option value="all">全部歷史月份</option><option value="month">所選月份</option></select></div></div>'+
  '<div class="mr-notice" id="mrFetchStatus">正在準備月報資料…</div><div class="mr-kpis" id="mrKpis"></div><div class="mr-panels" id="mrPanels"></div><article class="mr-list mr-machine-history" id="mrMachineHistory" hidden></article><div class="mr-lists" id="mrLists"></div>';
  $("mrMonthPrev").onclick=()=>{state.month=monthAdd(state.month,-1);state.machinePage=0;state.page={done:0,open:0,special:0};render()};
  $("mrMonthNext").onclick=()=>{state.month=monthAdd(state.month,1);state.machinePage=0;state.page={done:0,open:0,special:0};render()};
@@ -293,6 +353,7 @@ function make(){
  $("mrMachinePeriod").onchange=e=>{state.machinePeriod=e.target.value==="month"?"month":"all";state.machinePage=0;render()};
  $("mrMachineHistory").addEventListener("click",e=>{const b=e.target.closest("button[data-machine-page]");if(!b)return;state.machinePage=Math.max(0,state.machinePage+Number(b.dataset.machinePage));render()});
  $("mrReload").onclick=()=>reload();
+ $("mrExportPdf").onclick=exportPdf;
  $("mrLists").addEventListener("click",e=>{
   const btn=e.target.closest("button[data-action]");if(!btn)return;
   const kind=btn.dataset.kind,action=btn.dataset.action;
@@ -346,7 +407,7 @@ async function reload(){
  finally{state.busy=false;render();}
 }
 window.maintenanceReport={
- clear(){state.orders=[];state.machineCategory="all";state.machine="";state.machinePage=0;state.loaded=false;state.error="";render();},
+ clear(){closePdfPreview();state.orders=[];state.machineCategory="all";state.machine="";state.machinePage=0;state.loaded=false;state.error="";render();},
  open(options){
   loader=options;make();
   state.orders=[];state.loaded=false;state.error="";render();
@@ -355,6 +416,7 @@ window.maintenanceReport={
   if(Array.isArray(cache)&&cache.length&&!state.loaded){state.orders=cache.filter(o=>!o._history);render()}
   reload();
  },
+ refreshMaster(){if(initialised&&root&&!state.busy)render();},
  inspect(){
   const {monthly,open,done,special}=getScoped();
   return {loaded:state.loaded,error:state.error,month:state.month,dept:state.dept,monthly:monthly.length,
