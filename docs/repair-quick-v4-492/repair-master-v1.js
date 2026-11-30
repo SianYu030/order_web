@@ -14,8 +14,52 @@ function authorized(){try{return repairAuth&&currentRepairUser==="3109"&&window.
 function valid(r){return r&&r.ok===true&&r.version===1&&r.data&&typeof r.data==="object"&&r.specialByDept&&r.labels&&Object.entries(r.data).every(([k,x])=>!["__proto__","constructor","prototype"].includes(k)&&Array.isArray(x.people)&&x.people.every(p=>typeof p==="string")&&x.areas&&Object.values(x.areas).every(a=>Array.isArray(a)&&a.every(m=>typeof m==="string")))}
 const oldSpecial=canUseSpecialMachine_;
 canUseSpecialMachine_=function(){return live?(live.specialByDept[state.dept]||[]).includes(state.person):oldSpecial()};
-function apply(r){if(state.dept||reportProcessing){pending=r;return}if(live&&JSON.stringify(live)===JSON.stringify(r)){pending=null;return}live=r;pending=null;Object.keys(DATA).forEach(k=>delete DATA[k]);for(const [d,x] of Object.entries(r.data))Object.defineProperty(DATA,d,{value:x,enumerable:true,configurable:true,writable:true});const g=$("deptGrid");g.replaceChildren();Object.keys(DATA).forEach(d=>{const b=button(r.labels[d]||d,"choice dept",()=>{chooseDept(d);g.querySelectorAll("button").forEach(x=>x.classList.toggle("sel",x.dataset.masterDept===d))});b.dataset.masterDept=d;g.appendChild(b)});}
-async function refresh(){if(loading)return false;loading=true;try{const r=await jsonp_("masterPublicV1",{},10000);if(valid(r)){publicError="";apply(r);$("mrMasterStatus").textContent=pending?"主檔已讀取，完成本次報修後更新":"主檔已同步";return true;}else{publicError=String(r?.error||"主檔 API 回傳格式不符");$("mrMasterStatus").textContent="主檔未同步："+publicError+"（保留原清單）";}}catch(e){publicError=String(e?.message||e||"連線失敗");$("mrMasterStatus").textContent="主檔同步失敗："+publicError+"（保留原清單）";}finally{loading=false;visibility()}return false}
+let pendingRendered=null;
+function masterDeptGrid(r){
+ const g=$("deptGrid");g.replaceChildren();
+ const selected=state.dept;
+ Object.keys(r.data).forEach(d=>{
+  const b=button(r.labels[d]||d,"choice dept",()=>{
+   if(reportProcessing)return;
+   const switching=!!pending;
+   if(switching)apply(pending,true);
+   if(!Object.prototype.hasOwnProperty.call(DATA,d))return;
+   chooseDept(d);
+   if(switching&&live)masterDeptGrid(live);
+   g.querySelectorAll("button").forEach(x=>x.classList.toggle("sel",x.dataset.masterDept===d));
+  });
+  b.dataset.masterDept=d;
+  b.classList.toggle("sel",d===selected);
+  g.appendChild(b);
+ });
+ if(selected&&!Object.prototype.hasOwnProperty.call(r.data,selected)){
+  const b=button((live?.labels?.[selected]||selected)+"（已停用）","choice dept",()=>{});
+  b.dataset.masterDept=selected;b.disabled=true;b.classList.add("sel");g.appendChild(b);
+ }
+}
+function masterStatusApplied(){
+ $("mrMasterStatus").textContent=pending?"部門已更新；目前填寫中的資料保留，重選部門即可使用最新清單":"主檔已同步";
+}
+function apply(r,force=false){
+ if(reportProcessing){pending=r;pendingRendered=null;return}
+ const same=live&&JSON.stringify(live)===JSON.stringify(r);
+ if(same){const hadPending=!!pending;pending=null;pendingRendered=null;if(hadPending)masterDeptGrid(r);masterStatusApplied();return}
+ const d=state.dept;
+ const currentSpecial=live?(live.specialByDept[d]||[]):null;
+ const incomingSpecial=r.specialByDept[d]||[];
+ const currentCompatible=!d||(
+  Object.prototype.hasOwnProperty.call(r.data,d)&&
+  JSON.stringify(DATA[d])===JSON.stringify(r.data[d])&&
+  (!live?(!state.person||oldSpecial()===incomingSpecial.includes(state.person)):JSON.stringify(currentSpecial)===JSON.stringify(incomingSpecial))
+ );
+ // Preserve the active department's draft snapshot, but expose every new department immediately.
+ if(!force&&!currentCompatible){pending=r;if(pendingRendered!==r){masterDeptGrid(r);pendingRendered=r}masterStatusApplied();return}
+ live=r;pending=null;pendingRendered=null;
+ Object.keys(DATA).forEach(k=>delete DATA[k]);
+ for(const [key,x] of Object.entries(r.data))Object.defineProperty(DATA,key,{value:x,enumerable:true,configurable:true,writable:true});
+ masterDeptGrid(r);masterStatusApplied();
+}
+async function refresh(){if(loading)return false;loading=true;try{const r=await jsonp_("masterPublicV1",{},10000);if(valid(r)){publicError="";apply(r);if(reportProcessing&&pending)$("mrMasterStatus").textContent="主檔已讀取，送出完成後更新";return true;}else{publicError=String(r?.error||"主檔 API 回傳格式不符");$("mrMasterStatus").textContent="主檔未同步："+publicError+"（保留原清單）";}}catch(e){publicError=String(e?.message||e||"連線失敗");$("mrMasterStatus").textContent="主檔同步失敗："+publicError+"（保留原清單）";}finally{loading=false;visibility()}return false}
 function visibility(){const ok=authorized();manage.hidden=!ok;if(!ok){masterSessionCache=null;if(opened)close(true);return}const token=window.v10AuthToken_();if(masterSessionCache&&masterSessionCache.token!==token)masterSessionCache=null;if(opened&&sessionAtOpen!==token)close(true)}
 const status=node("div","", "mr-master-status");status.id="mrMasterStatus";$("deptGrid").after(status);
 const manage=btn("⚙ 主檔設定",open);manage.hidden=true;manage.id="mrMasterManage";$("repairRefreshBtn").before(manage);
@@ -60,6 +104,6 @@ async function load(){if(busy||!opened)return;setBusy(true);note("讀取主檔�
 async function saveRow(){if(busy||editing===undefined)return;const k=kind,old=editing,row=inputs.map(e=>e.value.trim());try{if(!old||!sameGroup(k,old,row))row[schema[k].sort]=nextRank(k,row)}catch(e){note(e.message,true);return}masterSessionCache=null;setBusy(true);note("儲存中…");let ok=false;try{await request("masterAdminSaveV1",{kind:k,row,original:old});ok=true;edit(undefined)}catch(e){note(e.message,true)}finally{setBusy(false)}if(ok&&opened){const [readOk,syncOk]=await Promise.all([load(),refresh()]);note(readOk&&syncOk?"已儲存並同步至主檔。":"已儲存至試算表，但重新讀取或報修選單同步尚未確認，請按更新。",!(readOk&&syncOk))}}
 function planMove(group,raw,k,from,to){const wanted=group.slice();[wanted[from],wanted[to]]=[wanted[to],wanted[from]];const ix=schema[k].sort,original=group[from],neighbor=group[to];const rawOrder=new Map(raw.map((r,i)=>[r,i]));const compare=(a,b,overrides)=>((overrides.has(a)?overrides.get(a):rank(a,k))-(overrides.has(b)?overrides.get(b):rank(b,k)))||rawOrder.get(a)-rawOrder.get(b);const works=m=>group.slice().sort((a,b)=>compare(a,b,m)).every((r,i)=>r===wanted[i]);const candidates=new Set([rank(neighbor,k)-1,rank(neighbor,k),rank(neighbor,k)+1,rank(original,k)-1,rank(original,k)+1]);for(const n of candidates){if(n>=0&&n<=999999&&works(new Map([[original,n]])))return [[original,n]]}if(rank(original,k)!==rank(neighbor,k)){const m=new Map([[original,rank(neighbor,k)],[neighbor,rank(original,k)]]);if(works(m))return [...m]}for(let i=0;i<wanted.length;i++){if(i>999999)throw Error("排序上限");}return wanted.map((r,i)=>[r,i+1]).filter(([r,n])=>rank(r,k)!==n)}
 async function move(r,delta){if(busy||search.value.trim())return;const k=kind,group=groupFor(r,k),from=group.indexOf(r),to=from+delta;if(from<0||to<0||to>=group.length)return;const changes=planMove(group,adminRows[k],k,from,to);if(changes.length>2&&!confirm("此群組有重複排序，需要重新排列 "+changes.length+" 筆。確定調整？"))return;masterSessionCache=null;setBusy(true);note("調整順序中…");let err="";try{for(const [old,n] of changes){const row=old.slice();row[schema[k].sort]=String(n);await request("masterAdminSaveV1",{kind:k,row,original:old})}}catch(e){err=e.message}finally{setBusy(false)}if(opened){const [readOk,syncOk]=await Promise.all([load(),refresh()]);note(err?"部分排序可能已寫入，"+(readOk?"已重新讀取，請核對：":"重新讀取未成功，請按更新核對：")+err:readOk&&syncOk?"排序已更新。":"排序已寫入，但重新讀取或報修選單同步尚未確認。",!!err||!readOk||!syncOk)}}
-renderTabs();edit(undefined);refresh();setInterval(refresh,60000);setInterval(()=>{visibility();if(pending&&!state.dept&&!reportProcessing)apply(pending)},500);
+renderTabs();edit(undefined);refresh();setInterval(refresh,60000);setInterval(()=>{visibility();if(pending&&!reportProcessing&&(!state.dept||pendingRendered!==pending))apply(pending)},500);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)refresh()});
 })();
