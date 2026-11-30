@@ -1,0 +1,16 @@
+import {prepareLosslessCloudVideo} from './cloud-remux-v17.ts';
+import {prepareRealPreview,originalPixel} from './cloud-preview-v26.ts';
+const fixture="H4sICGQ6DWsCA2ZpeHR1cmUtMTA4MHA2MC5tcDQA7Vk9bBxFFJ49n+0AEdiSrRhwMQdOAbLPu3fHYVteycZEuEiEEWAJCXSZ253zbbx/3hn/SkRXUAREKiT+EglamogOKQjkgsJVWghCKBQgEBKQggYhmW/27uK9i2OZAtHs+r2d99689+bNm2/nChNCaE1uh44IPEIyRI3gAtuwDC8sGYT0TXtBsEEIcb2Nuk06np6f8dojGlF08GidXt36HDny6UEdX8uIrUJ+Va7Ga/Yckm3vrshjrNvfICQ7Fatj3JYC4yh3hUxE7B3EZp73bIdBoJ7dvfdZ8Eny8lexMlG33ag9s+HYPOm5DD1YZL7tcuWj/eU5fg3C0IYXJ02WOWY350btiNcSRZ1cj1zalLXrQlZdyF8KKeyEzzV1aPdoBTaObS9CWGx7DJ+Ff9nIG9N5Qzeo61S3CuVSImRkfx/vErwWtGd2n9z/gYyuYPxWu3Xio/e0C9lspqFOBq/Z/rcfXtJIb/1GZhQqGQiZCFtVKB6qyqjZ4mz5/XZ2IeP239lhq+gh7CppV3wWNqtl603YtZaeacl9Cft9Cfv9CfuzyLWT2CXWfUQ0x2PzlJBW0IpH7r6LQMifhORQS24YfBo8D34BDPjk1sCXUc7lI2CdOQTWmvbvP6cjYJ1tw7r33rD+HOf3ROMwWItg3U96vgjdTsD60xasB4TXkfQ4kJYtSF/sgrSPO4jdtW2NDLRLxVPmwo4B09NoNE6jj1mMp+aG48nXwSeu9sLSO3hp+UfSB0nLdECy5aPakYBkpnm02dbKmlprNAFDrYvnumD1AFiVkD0mzyYghdg+B+XcBmyQOzcIzoFN8Dnwa2Dc1rk3wR8Qhd+V0FZFRIHrtmEff7yjorqiPsT2jNaqTI1s3Zaqt694XLZ7nEseOEASsTB0k4c+7jRRNfaJDIL4UFkcHB8OLpQaLpSncZ8UVU9rEcdF+OisB6fvM6TjviEZfe5BlPpSX+/+/tJ3Z3754qebi5+9O/4Nvfn4b7+rm4hOUCuIODUgRkVDn6JFgxvTtWlMLObhMHlu6cxzEyU6v7wAT5tbmFgIwm2X1yQt6HpxoqAXijDWpQxnJic3Nzfz6m4OXObng2hlUq2Sr0vPhU8QSifwxQy1WJVZpk4BVtOgNq+6gbVq6jP4o8xn7rbgSqMeN/ERUbFehaTTUGzDHe9KZJtGXocLXtRztrhdUblURCVi/go3jTK16lHgsQpCDSoj7rqOgMfU1pRtSQjWmoe3zZm9E/jcLBjjhkFrTMhKKFadEEGtBGthJajVBFdBsh4hQGDSDYJVVodSObAJ17H4gUGnfhQvYTkek6oMx5c8chmcYK+66xHbrliBF7K4IPQGl5fjIwUcI6Z8ahHzuEq1yZ2VugwhrfJtTJuFp9piBbcCVCos7nNrXeWK41VPIi7qqtOWaUU16uGL5KqVUMxiKa/TNbW8qefLEEOVJx7ZllmehiAkD80SdUJ0FWeHppdwQmumrn6RRk7xS2/MDL5FMv23d8nVkAyU3/l/nmvXf00ppZRSSimllFJKKaWUUkoppZRSSimllFJKKaWU/lPa1UZov/rf1PyH9AJ56I+EPrfTqZ/v0hux3pQ/7prb7dJvdepXSJdOD3JdmXus0fO3fjB3/o7+D4NxEFSdIQAA";
+let once:Promise<any>|null=null;
+async function qa(){let stage='fixture';try{
+ const t=performance.now(),source=new Uint8Array(await new Response(new Blob([Uint8Array.from(atob(fixture),x=>x.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+ if(source.length!==8605)throw Error('fixture size');
+ stage='remux';const remux=await prepareLosslessCloudVideo(source);const remuxAt=performance.now();
+ stage='preview';const p=await prepareRealPreview(source);
+ const [r,g,b]=p.meta.centerRGB;if(r<200||g>45||b>45)throw Error('preview color mismatch');
+ const rotations=[originalPixel(0,0,4,3,0),originalPixel(0,0,4,3,90),originalPixel(0,0,4,3,180),originalPixel(0,0,4,3,270)];
+ if(JSON.stringify(rotations)!=='[[0,0],[0,2],[3,2],[3,0]]')throw Error('rotation mapping');
+ if(remux.meta.packetVerification.video.count!==12||remux.meta.packetVerification.audio===null||p.meta.width!==480||p.meta.height!==270)throw Error('metadata');
+ return {ok:true,qaOnly:true,productionSend:false,sourceBytes:source.length,remuxBytes:remux.media.length,previewBytes:p.preview.length,remuxMeta:remux.meta,previewMeta:p.meta,remuxMs:Math.round(remuxAt-t),totalMs:Math.round(performance.now()-t),rotationTests:4,actualLinePushes:0};
+ }catch(e){return {ok:false,qaOnly:true,productionSend:false,stage,error:String(e?.message||e).slice(0,200)}}}
+Deno.serve(async req=>{if(req.method!=='GET')return new Response(null,{status:405});once||=qa();return Response.json(await once,{headers:{'Cache-Control':'no-store'}})});
