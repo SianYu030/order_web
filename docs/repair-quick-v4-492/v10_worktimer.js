@@ -10,6 +10,74 @@ V10 工時同步候選前端；僅供 GitHub 審查分支使用。
   // Last verified GS state is safe for a brief period. GS still checks the
   // expected operation ID, so an intervening update cannot be overwritten.
   let latestState=null, latestStateAt=0;
+
+  // Manual timing is enabled only when the authoritative backend advertises support.
+  const manualPanel=document.createElement("details");
+  manualPanel.hidden=true;manualPanel.style.cssText="margin:10px 0;border:1px solid #c8dcef;border-radius:12px;padding:12px;background:#f8fbfe";
+  manualPanel.innerHTML='<summary style="font-weight:700;cursor:pointer;color:#184a70">手動補登維修時間</summary>'+
+    '<div style="display:grid;gap:9px;margin-top:12px">'+
+    '<label>補登方式<select id="mrManualMode" style="width:100%;min-height:42px"><option value="manualSegment">補登完整維修時段</option><option value="manualStart">手動開始／恢復計時</option><option value="manualStop">手動停止計時</option></select></label>'+
+    '<label id="mrManualStartLabel">開始時間（台灣時間）<input id="mrManualStartAt" type="datetime-local" style="width:100%;min-height:44px"></label>'+
+    '<label id="mrManualStopLabel">停止時間（台灣時間）<input id="mrManualStopAt" type="datetime-local" style="width:100%;min-height:44px"></label>'+
+    '<label>補登原因（必填）<input id="mrManualReason" maxlength="200" placeholder="例如：現場忘記按計時" style="width:100%;min-height:44px"></label>'+
+    '<div id="mrManualPreview" role="status" style="font-size:13px;color:#184a70"></div>'+
+    '<button type="button" id="mrManualSubmit" class="time-action" style="width:100%">確認補登維修時間</button>'+
+    '<small>沿用 08:00–12:00、13:00–17:00 計算規則；不重複計算既有時段，不會自動結案。</small></div>';
+  byId("repairWork").closest(".work-box").after(manualPanel);
+  let manualOrder="";
+  const manualModes=["manualStart","manualStop","manualSegment"];
+  const taipeiLocal=ms=>new Date(ms+8*3600000).toISOString().slice(0,16);
+  function manualReset_(){
+    manualPanel.open=false;manualPanel.hidden=true;manualOrder="";
+    ["mrManualStartAt","mrManualStopAt","mrManualReason"].forEach(id=>byId(id).value="");
+    byId("mrManualPreview").textContent="";
+  }
+  function manualPayload_(){
+    const mode=byId("mrManualMode").value;
+    return {mode,manualStartAt:mode==="manualStop"?"":byId("mrManualStartAt").value,manualStopAt:mode==="manualStart"?"":byId("mrManualStopAt").value,manualReason:byId("mrManualReason").value.trim()};
+  }
+  function manualPreview_(){
+    const x=manualPayload_(),r=latestState;
+    const date=v=>v?new Date(v+":00+08:00").getTime():NaN;
+    const start=x.mode==="manualStop"?Date.parse(r?.activeStartIso||""):date(x.manualStartAt);
+    const stop=x.mode==="manualStart"?Date.now():date(x.manualStopAt);
+    const max=taipeiLocal(Date.now());
+    byId("mrManualStartAt").max=max;byId("mrManualStopAt").max=max;
+    byId("mrManualStartLabel").hidden=x.mode==="manualStop";
+    byId("mrManualStopLabel").hidden=x.mode==="manualStart";
+    byId("mrManualPreview").textContent=Number.isFinite(start)&&Number.isFinite(stop)&&stop>start?
+      (x.mode==="manualStart"?"補登至目前的預估有效工時：":"本次有效維修工時：")+Math.floor(v10ScheduledWorkMs_(start,stop)/60000)+" 分鐘":"請輸入有效的維修時間";
+  }
+  function syncManual_(){
+    const s=repairState.store,r=latestState,id=repairState.order?.no||"";
+    const allowed=!!(s?.v10Ready&&r?.orderNo===id&&r.manualTimerVersion==="manual-v1"&&s.status!=="已完成");
+    manualPanel.hidden=!allowed;if(!allowed)return;
+    const select=byId("mrManualMode"),active=!!s.activeStart,old=select.value;
+    for(const option of select.options)option.disabled=active?option.value!=="manualStop":option.value==="manualStop";
+    if(manualOrder!==id){manualOrder=id;byId("mrManualStartAt").value=taipeiLocal(Date.now());byId("mrManualStopAt").value=taipeiLocal(Date.now());}
+    select.value=active?"manualStop":old==="manualStop"?"manualSegment":old||"manualSegment";
+    for(const id of ["mrManualMode","mrManualStartAt","mrManualStopAt","mrManualReason","mrManualSubmit"])byId(id).disabled=busy||savingRepair_;
+    manualPreview_();
+  }
+  ["mrManualMode","mrManualStartAt","mrManualStopAt"].forEach(id=>byId(id).addEventListener("input",manualPreview_));
+  manualPanel.addEventListener("toggle",()=>{if(manualPanel.open)manualPreview_();});
+  byId("mrManualSubmit").onclick=async()=>{
+    const r=latestState,s=repairState.store,id=repairState.order?.no;
+    if(busy||savingRepair_||!s?.v10Ready||r?.orderNo!==id||r.manualTimerVersion!=="manual-v1"||s.status==="已完成")return;
+    const {mode,...extra}=manualPayload_();
+    const start=mode==="manualStop"?Date.parse(r.activeStartIso||""):Date.parse(extra.manualStartAt+":00+08:00");
+    const stop=mode==="manualStart"?Date.now():Date.parse(extra.manualStopAt+":00+08:00");
+    if(!extra.manualReason)return alert("請輸入補登原因");
+    if(!Number.isFinite(start)||!Number.isFinite(stop)||stop<=start||start>Date.now()||stop>Date.now())return alert("請確認起訖時間，不可輸入未來時間，停止須晚於開始");
+    const mr=/^MR(\d{4})(\d{2})(\d{2})\d{2}$/.exec(id);
+    if(!mr||taipeiLocal(start).slice(0,10)<mr[1]+"-"+mr[2]+"-"+mr[3])return alert("補登不得早於報修日期");
+    if(mode!=="manualStop"&&r.activeStartIso)return alert("已有進行中計時，請先停止");
+    if(mode!=="manualStop"&&r.lastStopIso&&start<Date.parse(r.lastStopIso))return alert("開始時間不得早於上次停止時間");
+    if(mode!=="manualStop"&&!r.lastStopIso&&(Number(r.accumulatedMs)>0||r.firstStartIso||(!r.timerEnabled&&(r.startDisplay||!/^$|^0時\s*0+分$/.test(r.workDisplay||"")))))return alert("既有維修時段不完整，請先核對歷史工時");
+    if(!confirm("確認補登時間與原因？本次紀錄將寫入正式工單，並保留操作紀錄。"))return;
+    try{await op(mode,"","",extra);byId("mrManualReason").value="";manualPanel.open=false;}
+    catch(e){alert("補登未確認："+e.message);}
+  };
   async function read(orderNo,timeoutMs=20000){
     const r=await jsonp_("timerState",{orderNo},timeoutMs);
     if(!r||!r.ok||r.orderNo!==orderNo||
@@ -58,7 +126,7 @@ V10 工時同步候選前端；僅供 GitHub 審查分支使用。
     if(!s||!Array.isArray(s.timeline))return;
     const label={
       start:"開始／恢復維修",pause:"結束本次計時",
-      waitParts:"待料",outsource:"外修",observe:"待觀察",close:"維修完成・結案"
+      waitParts:"待料",outsource:"外修",observe:"待觀察",close:"維修完成・結案",manualStart:"手動開始",manualStop:"手動停止",manualSegment:"手動補登維修時段"
     }[event];
     if(!label||s.timeline.some(x=>x.operationId===r.lastOperationId))return;
     const raw=(event==="start"?r.activeStartIso:r.lastStopIso)||"";
@@ -100,7 +168,7 @@ V10 工時同步候選前端；僅供 GitHub 審查分支使用。
       syncStopButton_();
       syncCompleteButton_();
     }
-    renderWork();renderTrackingOverview();
+    renderWork();renderTrackingOverview();syncManual_();
   }
   async function refresh(id){const r=await read(id);present(r);return r;}
   // Individual GS login is required; no shared timer key in browser.
@@ -112,8 +180,8 @@ V10 工時同步候選前端；僅供 GitHub 審查分支使用。
     const clickedAt=Date.now();
     let confirmed=false,refreshFailed=false;
     const id=order.no;
-    const ctrls=["repairStartBtn","repairEndBtn","completeRepairBtn"];
-    ctrls.forEach(x=>byId(x).disabled=true);
+    const ctrls=["repairStartBtn","repairEndBtn","completeRepairBtn","mrManualSubmit"];
+    ctrls.forEach(x=>byId(x).disabled=true);syncManual_();
     // The button itself reacts immediately, without pretending the GS write
     // succeeded. A verified reply remains required before status changes.
     const actionButtonId=event==="start"?"repairStartBtn":
@@ -135,10 +203,19 @@ V10 工時同步候選前端；僅供 GitHub 審查分支使用。
       const pendingKey="repairV10Pending:"+id+":"+(order.photoEpoch||"legacy")+":"+event;
       let pending=null;
       try{pending=JSON.parse(sessionStorage.getItem(pendingKey)||"null");}catch(e){}
+      const isManual=manualModes.includes(event);
+      if(isManual&&pending?.operationId){
+        if(before.lastOperationId===pending.operationId){
+          present(before);sessionStorage.removeItem(pendingKey);confirmed=true;return before;
+        }
+        if((before.lastOperationId||"")!==pending.expectedLastOperationId){sessionStorage.removeItem(pendingKey);pending=null;}
+        else if(JSON.stringify(pending.manualPayload)!==JSON.stringify(extra))throw Error("前次補登尚未確認，請以相同時間與原因重試，勿改成另一時段");
+      }
       if(!pending||!pending.operationId){
         pending={operationId:(typeof crypto!=="undefined"&&crypto.randomUUID)?crypto.randomUUID():
           "op_"+Date.now()+"_"+Math.floor(Math.random()*1000000),
           expectedLastOperationId:before.lastOperationId||"",relaySelection:extra.lineMode==="relay-v2"?{lineMode:extra.lineMode,lineNotify:extra.lineNotify,linePhotoCount:extra.linePhotoCount,lineVideoCount:extra.lineVideoCount,photoEpoch:extra.photoEpoch}:null};
+        if(isManual)pending.manualPayload={...extra};
         sessionStorage.setItem(pendingKey,JSON.stringify(pending));
       }
       // Dispatch the write first, then start checking in parallel instead of
@@ -148,7 +225,7 @@ V10 工時同步候選前端；僅供 GitHub 審查分支使用。
         headers:{"Content-Type":"text/plain;charset=utf-8"},
         body:JSON.stringify({action:"timerAction",orderNo:id,timerEvent:event,
           operationId:pending.operationId,expectedLastOperationId:pending.expectedLastOperationId,photoEpoch:order.photoEpoch||"",
-          technician:currentRepairUser,sessionToken,detail,nextDate,...extra,...(pending.relaySelection||{}),
+          technician:currentRepairUser,sessionToken,detail,nextDate,...extra,...(pending.manualPayload||{}),...(pending.relaySelection||{}),
           ...(event==="close"?{lineMode:"",lineNotify:"0",linePhotoCount:"0",lineVideoCount:"0"}:{})})}).catch(()=>null);
       await Promise.race([writeRequest,wait(900)]);
       // Bound a failed synchronization to ~30s, not 15 * 20s per read.
@@ -214,11 +291,12 @@ V10 工時同步候選前端；僅供 GitHub 審查分支使用。
         syncCompleteButton_();
         if(!confirmed)byId("completeRepairBtn").disabled=true;
       }
+      if(refreshFailed)manualPanel.hidden=true;else syncManual_();
     }
   }
   const oldOpen=openRepairOrder;
   openRepairOrder=function(o){
-    oldOpen(o);
+    manualReset_();oldOpen(o);
     if(!repairState.store)return;
     repairState.store.v10Ready=false;
     ["repairStartBtn","repairEndBtn","completeRepairBtn"].forEach(x=>byId(x).disabled=true);
