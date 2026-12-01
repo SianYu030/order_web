@@ -2254,6 +2254,10 @@ function addPhotoSelection_(inputId,target,previewId,countId,label){
   const added=[...(input?.files||[])];
   if(!added.length)return target;
   target.push(...added);
+  // Work only on immutable local bytes; no upload or order creation at selection.
+  if(label==="報修照片"&&window.repairDrive?.enabled){
+    try{window.repairFastIntakeV1?.warmHashes?.(added);void window.repairDrive?.prepareUpload?.();}catch(_){}
+  }
   renderAccumulatedPhotos_(target,previewId,countId,label);
   input.value="";
   return target;
@@ -2657,7 +2661,7 @@ el("submitBtn").onclick=async()=>{
         "✅ 工單已寫入正式「機修維修單」並完成回讀確認（"+(mrMs/1000).toFixed(1)+" 秒）。\n"+
         "📣 LINE："+stage.line+"\n"+
         "☁️ 附件："+stage.media+"\n"+
-        "請維持頁面開啟，直到兩項流程都完成。";
+        "附件保存及 LINE 排程確認前請維持頁面開啟；實際通知與歸檔由後端繼續。";
     }
     renderReportStages_();
     el("success").classList.remove("hidden");
@@ -2713,8 +2717,17 @@ el("submitBtn").onclick=async()=>{
       renderReportStages_();
       try{
         relayReceipts=await (window.repairDrive?.enabled?window.repairDrive.uploadFiles:uploadPhotoFiles_)(
-          reportMediaFiles,data.orderNo,"報修照片",(i,total)=>{
-            stage.media="上傳中 "+i+"/"+total+"（照片＋影片）";
+          reportMediaFiles,data.orderNo,"報修照片",(i,total,detail)=>{
+            if(detail?.phase==="transport"){
+              stage.media="已傳輸 "+detail.transferred+"/"+total+
+                "（照片 "+detail.photosDone+"/"+detail.photosTotal+
+                "、影片 "+detail.videosDone+"/"+detail.videosTotal+"）"+
+                (detail.transferred===total?"，核對中":"，上傳中");
+            }else if(detail?.phase==="verify"){
+              stage.media="已核對 "+detail.verified+"/"+total+" 個附件";
+            }else{
+              stage.media="上傳及核對中（"+total+" 個附件）";
+            }
             renderReportStages_();
           },data.photoEpoch||"",data.mediaLayout===2?2:1,relaySelection.lineMode==="relay-v2"
         );
@@ -2989,7 +3002,7 @@ document.addEventListener("click",function(ev){
 <script src="./v10_version_gate.js?v=20261128-close-no-line-v1" defer></script>
 <script src="./repair-drive-bridge.js?v=20261111-v4-isolated" defer></script>
 <script src="./repair-fast-intake-client.js?v=20261129-tus-create-data-v1" defer></script>
-<script src="./repair-direct-upload.js?v=20261130-health-coalesce-v22" defer></script>
+<script src="./repair-direct-upload.js?v=20261201-v33-real-progress" defer></script>
 <script src="./maintenance-report.js?v=20261201-pdf-a4-v4" defer></script>
 <script src="./camera-bridge-formal.js?v=20261129-portrait-v5" defer></script>
 <script src="./repair-master-v1.js?v=20261130-v6" defer></script>

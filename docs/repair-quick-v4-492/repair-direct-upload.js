@@ -656,14 +656,31 @@
     // Mark every session BEFORE cloud reservation, so ambiguous network failures never switch transport.
     for(const k of keys){storageSet(k+':fast-intake-v1','1');if(storageGet(k+':fast-intake-v1')!=='1')throw Error('無法保留直傳續傳狀態')}
     const entries=list.map((file,i)=>({file,sessionId:sessions[i].sessionId}));
+    // Acknowledged transport bytes are not yet a verified cloud receipt.
+    // Keep true per-file counts rather than displaying the next index as uploaded.
+    const transported=new Set(),verified=new Set();
+    function reportBatchProgress_(phase){
+      if(!onProgress)return;
+      const isVideo=i=>metas[i].mediaKind.endsWith('影片');
+      const videosTotal=metas.filter(m=>m.mediaKind.endsWith('影片')).length;
+      const videosDone=[...transported].filter(isVideo).length;
+      onProgress(Math.max(1,Math.min(list.length,verified.size+1)),list.length,{
+        phase,transferred:transported.size,verified:verified.size,
+        photosDone:transported.size-videosDone,photosTotal:list.length-videosTotal,videosDone,videosTotal
+      });
+    }
+    reportBatchProgress_('transport');
     const outcomes=await window.repairFastIntakeV1.uploadBatch(entries,mr,epoch,fastApi_,{resume:fastResume,progress:(i,done,total)=>{
+      if(Number.isInteger(i)&&i>=0&&i<list.length&&total===list[i].size&&done===total&&!transported.has(i)){
+        transported.add(i);reportBatchProgress_('transport');
+      }
       const el=$(kind==='報修照片'?'submitBtn':'saveRepairMsg');if(el)el.textContent='批次上傳 '+list[i].name+'（'+(done>=total?'已傳輸，核對中':Math.min(99,Math.floor(100*done/total))+'%')+'）';
     }});
     let completed=0;
     return outcomes.map((v,i)=>{
       if(!v?.ok){if(v?.error?.code==='INTAKE_CAPACITY_FULL'){storageDel(keys[i]+':fast-intake-v1');}return v||{ok:false,error:Error('批次附件未確認')}}
       const cloud=v.result,r=sessions[i],result={source:'fast-intake',archiveState:cloud.archiveState,category:metas[i].mediaKind,md5:cloud.md5,sessionId:r.sessionId,fileName:r.fileName,size:list[i].size,orderEpoch:epoch,mediaLayout:layout};
-      cacheReceipt_(list[i],keys[i],result);completed++;if(onProgress)onProgress(Math.min(completed+1,list.length),list.length);return {ok:true,result};
+      cacheReceipt_(list[i],keys[i],result);completed++;transported.add(i);verified.add(i);reportBatchProgress_('verify');return {ok:true,result};
     });
   }
   async function uploadFiles(selected,orderNo,originalKind,onProgress,photoEpoch,mediaLayout=1,allowFast=false) {
