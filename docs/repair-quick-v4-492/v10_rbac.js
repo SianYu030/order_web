@@ -30,14 +30,32 @@
    }
    throw Error("尚未收到 GS 回讀確認，請先檢查試算表，避免重複操作");
  }
+ // V37: overlap read-only receipt lookup with the opaque POST redirect.
+ // Never submit twice or infer a saved order from a network response.
+ async function createReportVerifiedV37_(params,requestId,timeoutMs){
+   const deadline=Date.now()+Math.max(1000,Math.min(35000,Number(timeoutMs)||35000));
+   const write=post({...params,action:"createMobileReportTest",requestId}).catch(()=>undefined);
+   await Promise.race([write,wait(900)]);
+   for(let i=0;i<25&&Date.now()<deadline;i++){
+     let r;
+     try{r=await oldJsonp("createReportResult",{requestId},Math.min(8000,Math.max(1,deadline-Date.now())));}
+     catch(e){
+       if(!/^(同步逾時|無法連線同步 API)$/.test(String(e?.message||e)))throw e;
+       r={pending:true};
+     }
+     if(!r?.pending){
+       if(!r?.ok)throw Error(r?.error||"報修未成功");
+       return r;
+     }
+     if(Date.now()<deadline)await wait(Math.min(650+i*150,1400,deadline-Date.now()));
+   }
+   throw Error("尚未收到 GS 回讀確認，請先檢查試算表，避免重複操作");
+ }
  // General staff can still report without logging in. Writes are POST, never GET.
  jsonp_=async function(action,params={},timeoutMs=12000){
    if(action!=="createMobileReportTest")return oldJsonp(action,params,timeoutMs);
    const requestId=String(params.requestId||uuid());
-   try{await post({...params,action,requestId});}catch(e){}
-   const r=await poll("createReportResult",{requestId},25);
-   if(!r.ok)throw Error(r.error||"報修未成功");
-   return r;
+   return createReportVerifiedV37_(params,requestId,timeoutMs);
  };
  doRepairLogin=async function(){
    const account=el("repairLoginAccount").value.trim().toUpperCase();
