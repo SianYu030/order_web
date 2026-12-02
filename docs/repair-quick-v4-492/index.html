@@ -94,6 +94,11 @@ textarea{width:100%;min-height:104px;resize:vertical;border:1.5px solid var(--li
 .modal p{color:#536579;font-size:15px;line-height:1.65;white-space:pre-line;text-align:left;overflow-wrap:anywhere}
 .modal button{border:0;border-radius:14px;background:var(--navy);color:white;padding:13px 18px;font-weight:850;width:100%}
 .modal button:disabled{opacity:.55;cursor:wait}
+#success [hidden]{display:none!important}
+#success #successText{text-align:center}
+#success .report-wait{width:36px;height:36px;border:4px solid #dce7ef;border-top-color:#193341;border-radius:50%;margin:0 auto 14px;animation:mrWaitSpin .9s linear infinite}
+@keyframes mrWaitSpin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){#success .report-wait{animation:none}}
 #retryReportMediaBtn[hidden],#retryReportMediaStatus[hidden],#retryReportMediaLater[hidden]{display:none!important}
 .modal button.success-dismiss{position:absolute;right:12px;top:10px;width:36px;height:36px;padding:0;background:#f2f5f8;color:#526579;border-radius:50%;font-size:24px;font-weight:500;line-height:1}
 .mode-switch{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:12px}
@@ -1100,10 +1105,11 @@ html:has(.video-record-controls:not([hidden])),body:has(.video-record-controls:n
 
 <div class="success hidden" id="success">
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="successTitle" aria-describedby="successText">
-    <div class="check">✓</div>
-    <h2 style="margin:0" id="successTitle">報修工單已建立</h2>
+    <div class="report-wait" id="reportWaitIcon" aria-hidden="true" hidden></div>
+    <div class="check" id="reportDoneIcon" aria-hidden="true">✓</div>
+    <h2 style="margin:0" id="successTitle">報修完成</h2>
     <div class="order" id="orderNo"></div>
-    <p id="successText">工單已寫入正式「機修維修單」；LINE 與照片會顯示實際執行結果。</p>
+    <p id="successText" role="status" aria-live="polite">報修工單已送出。</p>
     <button id="retryReportMediaBtn" type="button" hidden style="margin-top:10px;min-height:52px;background:#0b6745;color:white">🔄 重試未完成的照片／影片（不重建工單）</button>
     <p id="retryReportMediaStatus" role="status" aria-live="polite" style="font-size:13px;color:#9b3e15" hidden></p>
     <a id="retryReportMediaLater" href="./media-retry.html" style="display:block;margin-top:8px;color:#0b5b91;font-size:14px;font-weight:bold" hidden>稍後補傳到同一筆 MR（不重建工單）</a>
@@ -2572,6 +2578,21 @@ function clearRepairPhotoSelection_(){
   el("repairPhotoPreview").classList.remove("show");
   el("repairPhotoCount").textContent="目前尚未選擇維修照片。";
 }
+// V39 UI only: never treat an upload or LINE scheduling error as full success.
+function renderReportReceiptV39_(kind,hasMedia=false){
+  const busy=kind==="busy",done=kind==="done";
+  el("reportWaitIcon").hidden=!busy;
+  el("reportDoneIcon").hidden=!done;
+  el("orderNo").hidden=busy;
+  el("successHomeBtn").hidden=busy;
+  el("againBtn").hidden=busy;
+  el("successHomeBtn").disabled=busy;
+  el("againBtn").disabled=busy;
+  el("successTitle").textContent=busy?"報修送出中…":done?"報修完成":"工單已建立";
+  el("successText").textContent=busy?"請保持此頁開啟。":done?
+    (hasMedia?"工單及附件已送出。":"工單已送出。"):
+    kind==="media"?"部分附件尚未完成，請補傳原工單。":"LINE 通知尚未完全確認，請勿重複送單。";
+}
 function reportRequestDefinitelyRejected_(detail){
   return /^工單MR20\d{8}的舊照片尚未完成 NAS 清理確認；請稍後再送出，不會跳號$/.test(String(detail||"").trim());
 }
@@ -2592,7 +2613,7 @@ el("submitBtn").onclick=async()=>{
   const oldText=btn.textContent;
   btn.disabled=true;
   const requestStartAt=performance.now();
-  btn.textContent="建立工單中…";
+  btn.textContent="送出中…";
 
   try{
     if(!state.requestId){
@@ -2657,17 +2678,9 @@ el("submitBtn").onclick=async()=>{
     el("retryReportMediaStatus").hidden=true;
     el("retryReportMediaLater").hidden=true;
     el("retryReportMediaLater").textContent="稍後補傳到同一筆 MR（不重建工單）";
-    el("successTitle").textContent="工單已建立，附件處理中";
-    el("successHomeBtn").disabled=true;
-    el("againBtn").disabled=true;
-    function renderReportStages_(){
-      el("successText").textContent=
-        "✅ 工單已寫入正式「機修維修單」並完成回讀確認（"+(mrMs/1000).toFixed(1)+" 秒）。\n"+
-        "📣 LINE："+stage.line+"\n"+
-        "☁️ 附件："+stage.media+"\n"+
-        "附件保存及 LINE 排程確認前請維持頁面開啟；實際通知與歸檔由後端繼續。";
-    }
-    renderReportStages_();
+    // Simple confirmation UI. Stage details remain available in diagnostic storage.
+    renderReportReceiptV39_("busy");
+    function renderReportStages_(){ /* No visible intermediate stage counters. */ }
     el("success").classList.remove("hidden");
     let relayReceipts=[];
     const recoveryIntent=relaySelection.lineMode==="relay-v2"&&data.lineRelayEventId&&data.mediaLayout===2?recoveryV1.begin(data.orderNo,data.photoEpoch,data.lineRelayEventId,state.requestId,reportMediaFiles,2):null;
@@ -2787,15 +2800,9 @@ el("submitBtn").onclick=async()=>{
     }
     if(pendingReportMediaRetry)pendingReportMediaRetry.lineMsg=lineResult.message;
     const totalMs=Math.round(performance.now()-requestStartAt);
-    el("successTitle").textContent=pendingReportMediaRetry?
-      (pendingReportMediaRetry.receipts?"工單及附件已保存，LINE 待確認":"工單已建立，附件待補傳"):"報修工單已建立";
-    el("successText").textContent=
-      "✅ 已寫入正式「機修維修單」並完成回讀驗證"+
-      mediaResult.message+lineResult.message+
-      "。\n⏱ 工單 "+(mrMs/1000).toFixed(1)+
-      " 秒｜"+(relaySelection.lineMode==="relay-v2"?"LINE 排程確認":"LINE")+" "+(lineResult.ms/1000).toFixed(1)+
-      " 秒｜附件 "+(mediaResult.ms/1000).toFixed(1)+
-      " 秒｜總計 "+(totalMs/1000).toFixed(1)+" 秒。";
+    const receiptKind=pendingReportMediaRetry?(pendingReportMediaRetry.receipts?"line":"media"):
+      (stage.media==="部分失敗，需要補傳"?"media":(/⚠️/.test(lineResult.message)?"line":"done"));
+    renderReportReceiptV39_(receiptKind,mediaReady);
     try{
       localStorage.setItem("repairSubmitDiagnosticsV1",JSON.stringify({
         at:new Date().toISOString(),orderNo:data.orderNo,
@@ -2841,16 +2848,15 @@ el("retryReportMediaBtn").onclick=async()=>{
     const active=(current.orders||[]).find(o=>o.no===pending.orderNo);
     if(!pending.photoEpoch||!active||active.photoEpoch!==pending.photoEpoch||(active.mediaLayout===2?2:1)!==pending.mediaLayout)throw new Error("原工單已刪除、重建或建立識別碼尚未確認，禁止補傳舊附件");
     const saved=pending.receipts||await window.repairDrive.uploadFiles(pending.files,pending.orderNo,"報修照片",(i,total)=>{
-      info.textContent="正在核對附件 "+i+"/"+total+"…";
+      // Retry remains active, without displaying per-file progress.
     },pending.photoEpoch,pending.mediaLayout,!!pending.relayEventId);
     if(pending.relayEventId){pending.receipts=saved;const rec=recoveryV1.load(pending.orderNo,pending.photoEpoch);if(rec)recoveryV1.complete(rec,saved);await relayCommit_(pending.orderNo,pending.photoEpoch,pending.relayEventId,saved,pending.createRequestId);if(rec)recoveryV1.clear(rec);pending.lineMsg="｜LINE 已排入整批派送（待確認）";}
     pendingReportMediaRetry=null;
     btn.hidden=true;
     el("retryReportMediaLater").hidden=true;
-    info.textContent=saved.some(r=>r.source==="fast-intake")?"✅ "+saved.length+" 個附件已驗證保存，Drive／F 槽待歸檔。":"✅ "+saved.length+" 個附件已確認在 Google Drive；F 槽將由排程同步。";
-    info.style.color="#0e8a4a";
-    el("successTitle").textContent="報修工單已建立";
-    el("successText").textContent="✅ "+pending.orderNo+" 已建立｜"+(saved.some(r=>r.source==="fast-intake")?"☁️ 附件已驗證保存，Drive／F 槽待歸檔":"☁️ 照片及影片已取得 Drive 完整回執，F 槽待同步核對")+pending.lineMsg+"。";
+    info.hidden=true;
+    info.style.color="#9b3e15";
+    renderReportReceiptV39_(/⚠️/.test(pending.lineMsg||"")?"line":"done",saved.length>0);
   }catch(error){
     info.textContent=(pending.receipts?"⚠️ 附件已保存，LINE 回執尚未確認：":"⚠️ 仍有附件未確認：")+String(error?.message||error)+"；原工單已保留。";
     info.style.color="#9b3e15";
