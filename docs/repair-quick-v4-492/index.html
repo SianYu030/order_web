@@ -7,6 +7,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#193341">
+<link rel="preconnect" href="https://script.google.com">
+<link rel="preconnect" href="https://script.googleusercontent.com">
+<link rel="preconnect" href="https://ppjbjenlzbpatzoabzxr.supabase.co" crossorigin>
+<link rel="preconnect" href="https://ppjbjenlzbpatzoabzxr.storage.supabase.co" crossorigin>
 <title>設備維修中心｜大成鋼・正道系統櫥櫃部</title>
 <style>
 :root{--navy:#0b3f70;--navy2:#154f82;--bg:#f3f6fa;--card:#fff;--text:#17212b;--muted:#697586;--line:#dbe3ec;--blue:#eaf3ff;--blueText:#0a5db5;--green:#0e8a4a;--yellow:#d88a00;--red:#cf2f2f;--shadow:0 10px 28px rgba(17,45,78,.09)}
@@ -2255,7 +2259,7 @@ function addPhotoSelection_(inputId,target,previewId,countId,label){
   if(!added.length)return target;
   target.push(...added);
   // Work only on immutable local bytes; no upload or order creation at selection.
-  if(label==="報修照片"&&window.repairDrive?.enabled){
+  if(label==="報修照片"){
     try{window.repairFastIntakeV1?.warmHashes?.(added);void window.repairDrive?.prepareUpload?.();}catch(_){}
   }
   renderAccumulatedPhotos_(target,previewId,countId,label);
@@ -2921,6 +2925,11 @@ function select(state,file,poster,verified){
   if(file.size>MAX_BYTES){alert("影片超過 "+Math.floor(MAX_BYTES/1048576)+" MB，未載入；請縮短錄影或選擇較小的檔案。");return;}
   clearVideo(state);
   state.file=file;
+  // Immutable original bytes only; start digest and read-only readiness while the form is open.
+  // Preview/test mode never starts attachment preparation or a write.
+  if(state.prefix==="report"&&!previewOnly){
+    try{window.repairFastIntakeV1?.warmHashes?.([file]);void window.repairDrive?.prepareUpload?.();}catch(_){}
+  }
   el(state.prefix+"VideoSelected").hidden=false;
   function renderInfo(){if(state.file!==file)return;el(state.prefix+"VideoDetails").textContent="已選取："+file.name+"（"+mb(file.size)+"）"+(state.videoInfo?"｜"+state.videoInfo:"")+(window.repairDrive?.enabled?"｜送出後自動上傳 Google Drive":(previewOnly?"｜測試預覽，不會上傳":"｜等待 Google Drive 接收器確認"));}
   const reuse=!!(verified&&verified.file===file&&verified.video&&typeof verified.url==="string"&&verified.url.startsWith("blob:")&&verified.width>0&&verified.height>0);
@@ -2999,7 +3008,7 @@ document.addEventListener("click",function(ev){
 });
 })();
 </script>
-<script src="./v10_version_gate.js?v=20261201-manual-timer-v1" defer></script>
+<script src="./v10_version_gate.js?v=20261202-v37-parallel-receipt" defer></script>
 <script src="./repair-drive-bridge.js?v=20261111-v4-isolated" defer></script>
 <script src="./repair-fast-intake-client.js?v=20261129-tus-create-data-v1" defer></script>
 <script src="./repair-direct-upload.js?v=20261201-v33-real-progress" defer></script>
