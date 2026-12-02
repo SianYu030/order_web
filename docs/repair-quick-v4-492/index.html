@@ -1118,22 +1118,26 @@ html:has(.video-record-controls:not([hidden])),body:has(.video-record-controls:n
 </div>
 
 <div class="login-overlay hidden" id="repairLoginModal">
-  <div class="login-card">
+  <form class="login-card" id="repairLoginForm" autocomplete="off">
     <div class="login-icon">🔐</div>
     <h2>機修人員登入</h2>
     <div class="login-sub">「維修處理」僅限授權人員使用。<br>登入後才可查看與處理維修工單。</div>
     <label class="login-label" for="repairLoginAccount">帳號</label>
-    <input class="login-input" id="repairLoginAccount" autocomplete="username" placeholder="請輸入帳號">
+    <input class="login-input" id="repairLoginAccount" name="username" autocomplete="username" autocapitalize="characters" spellcheck="false" placeholder="請輸入帳號" required>
     <label class="login-label" for="repairLoginPassword">密碼</label>
-    <input class="login-input" id="repairLoginPassword" type="password" autocomplete="current-password" placeholder="請輸入密碼">
+    <input class="login-input" id="repairLoginPassword" name="password" type="password" autocomplete="off" placeholder="請輸入密碼" required>
+    <div id="repairRememberBox" hidden style="margin-top:12px">
+      <label for="repairRememberLogin" style="display:flex;align-items:center;gap:9px;font-size:14px;font-weight:700;color:#33485d;cursor:pointer"><input id="repairRememberLogin" type="checkbox" style="width:18px;height:18px;accent-color:#184a70">記住帳號及密碼</label>
+      <div style="font-size:12px;color:#64748b;line-height:1.5;margin:5px 0 0 27px">限個人電腦。密碼由瀏覽器保存，請依瀏覽器提示儲存；公用電腦勿勾選。</div>
+    </div>
     <div class="login-error hidden" id="repairLoginError">帳號或密碼錯誤，請重新輸入。</div>
     <div class="login-demo">測試帳號：<b>A1702／A2758／3109</b><br>三組初始密碼皆為：<b>1234</b><br>正式版會改由 Apps Script 後端驗證。</div>
     <button class="password-btn" id="repairLoginChangePasswordBtn" type="button" style="width:100%;margin-top:12px;padding:11px">🔑 修改密碼</button>
     <div class="login-actions">
       <button class="login-cancel" id="repairLoginCancel" type="button">取消</button>
-      <button class="login-submit" id="repairLoginSubmit" type="button">登入維修處理</button>
+      <button class="login-submit" id="repairLoginSubmit" type="submit">登入維修處理</button>
     </div>
-  </div>
+  </form>
 </div>
 
 <div class="login-overlay hidden" id="repairPasswordModal">
@@ -1449,13 +1453,51 @@ function isRepairAccount(account){
   return REPAIR_ACCOUNTS.includes(account);
 }
 
+// Store only the opt-in account hint, never the password or session token.
+const repairRememberKey_="rightway:repair-quick-v4-492:remember-account-v1";
+function repairRememberedAccount_(){
+  try{return localStorage.getItem(repairRememberKey_)||"";}catch(_){return "";}
+}
+function repairRememberMode_(){
+  const enabled=window.__v10RepairAuthReady===true&&el("repairRememberLogin").checked;
+  el("repairLoginForm").autocomplete=enabled?"on":"off";
+  el("repairLoginPassword").autocomplete=enabled?"current-password":"off";
+  return enabled;
+}
+function repairForgetAccount_(){
+  try{localStorage.removeItem(repairRememberKey_);}catch(_){}
+}
+el("repairRememberLogin").addEventListener("change",()=>{
+  if(!repairRememberMode_()){repairForgetAccount_();el("repairLoginPassword").value="";}
+});
+function rememberVerifiedRepairLogin_(account,password){
+  if(!repairRememberMode_()){repairForgetAccount_();return;}
+  try{localStorage.setItem(repairRememberKey_,account);}catch(_){}
+  // The browser owns password storage and user consent. Other browsers
+  // can use the standard form autocomplete and their native save prompt.
+  if(typeof window.PasswordCredential==="function"&&typeof navigator.credentials?.store==="function"){
+    try{Promise.resolve(navigator.credentials.store(new window.PasswordCredential({id:account,password}))).catch(()=>{});}catch(_){}
+  }
+}
 function showRepairLogin(){
   el("repairLoginError").classList.add("hidden");
+  const ready=window.__v10RepairAuthReady===true;
+  const remembered=ready?repairRememberedAccount_():"";
+  el("repairRememberBox").hidden=!ready;
+  el("repairRememberLogin").checked=!!remembered;
   el("repairLoginPassword").value="";
+  el("repairLoginAccount").value=remembered;
+  repairRememberMode_();
   el("repairLoginModal").classList.remove("hidden");
-  setTimeout(()=>el("repairLoginAccount").focus(),80);
+  setTimeout(()=>{
+    if(!el("repairLoginModal").classList.contains("hidden"))
+      el(remembered?"repairLoginPassword":"repairLoginAccount").focus();
+  },80);
 }
-function hideRepairLogin(){ el("repairLoginModal").classList.add("hidden"); }
+function hideRepairLogin(){
+  el("repairLoginModal").classList.add("hidden");
+  el("repairLoginPassword").value="";
+}
 
 function doRepairLogin(){
   const account=el("repairLoginAccount").value.trim().toUpperCase();
@@ -1527,9 +1569,10 @@ el("reportModeBtn").onclick=()=>{pendingMonthlyLogin=false;hideRepairLogin();clo
 el("repairModeBtn").onclick=()=>{pendingMonthlyLogin=false;repairAuth?switchMode("repair"):showRepairLogin();};
 el("monthlyModeBtn").onclick=()=>{pendingMonthlyLogin=true;repairAuth?switchMode("monthly"):showRepairLogin();};
 el("repairLoginCancel").onclick=()=>{pendingMonthlyLogin=false;hideRepairLogin();};
-el("repairLoginSubmit").onclick=doRepairLogin;
-el("repairLoginPassword").addEventListener("keydown",e=>{if(e.key==="Enter")doRepairLogin();});
-el("repairLoginAccount").addEventListener("keydown",e=>{if(e.key==="Enter")el("repairLoginPassword").focus();});
+el("repairLoginForm").addEventListener("submit",e=>{
+  e.preventDefault();
+  if(!el("repairLoginSubmit").disabled)doRepairLogin();
+});
 
 el("repairLoginChangePasswordBtn").onclick=()=>{
   const a=el("repairLoginAccount").value.trim().toUpperCase();
