@@ -12,7 +12,7 @@
   if(!repairBtn) return;
   const oldTitle=repairBtn.getAttribute("title")||"";
   const oldButtonLabel=repairBtn.textContent;
-  const scriptVersion="20261202-v37-parallel-receipt";
+  const scriptVersion="20261202-v40-maintenance-simple";
   window.__mrRelayV2Ready=false;
   window.__mrRelayGateChecked=false;
   repairBtn.disabled=true;
@@ -63,8 +63,6 @@
         if(!window.__v10RepairTimerReady || !window.__v10RepairAuthReady || typeof v10AuthToken_!=="function")
           throw new Error("V10 計時或機修管理員模組未正確載入");
         window.__mrRelayV2Ready=ping.lineRelayV2===true;
-        const choice=document.getElementById("repairRelayChoice");
-        if(choice&&window.__mrRelayV2Ready){choice.hidden=false;choice.style.display="block";}
         const hintLine=document.getElementById("lineNotifyStatus");
         if(hintLine&&window.__mrRelayV2Ready)hintLine.textContent="勾選時，文字、照片及影片全部確認後，整批排入 LINE 通知。";
         const title=document.querySelector("#repairLoginModal h2");
