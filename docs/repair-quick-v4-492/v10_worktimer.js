@@ -15,13 +15,11 @@ V10 工時同步前端；手動計時需經正式 GS manual-v1 能力確認。
   manualPanel.hidden=true;manualPanel.style.cssText="margin:10px 0;border:1px solid #c8dcef;border-radius:12px;padding:12px;background:#f8fbfe";
   manualPanel.innerHTML='<summary style="font-weight:700;cursor:pointer;color:#184a70">手動補登維修時間</summary>'+
     '<div style="display:grid;gap:9px;margin-top:12px">'+
-    '<label>補登方式<select id="mrManualMode" style="width:100%;min-height:42px"><option value="manualSegment">補登完整維修時段</option><option value="manualStart">手動開始／恢復計時</option><option value="manualStop">手動停止計時</option></select></label>'+
+    '<select id="mrManualMode" hidden aria-hidden="true" tabindex="-1"><option value="manualSegment">完整時段</option><option value="manualStop">停止計時</option></select>'+
     '<label id="mrManualStartLabel">開始時間（台灣時間）<input id="mrManualStartAt" type="datetime-local" style="width:100%;min-height:44px"></label>'+
-    '<label id="mrManualStopLabel">停止時間（台灣時間）<input id="mrManualStopAt" type="datetime-local" style="width:100%;min-height:44px"></label>'+
-    '<label>補登原因（必填）<input id="mrManualReason" maxlength="200" placeholder="例如：現場忘記按計時" style="width:100%;min-height:44px"></label>'+
+    '<label id="mrManualStopLabel">結束時間（台灣時間）<input id="mrManualStopAt" type="datetime-local" style="width:100%;min-height:44px"></label>'+
     '<div id="mrManualPreview" role="status" style="font-size:13px;color:#184a70"></div>'+
-    '<button type="button" id="mrManualSubmit" class="time-action" style="width:100%">確認補登維修時間</button>'+
-    '<small>沿用 08:00–12:00、13:00–17:00 計算規則；不重複計算既有時段，不會自動結案。</small></div>';
+    '<small>自動扣除午休及非計時時段，儲存或結案時一併記錄。</small></div>';
   byId("repairWork").closest(".work-box").after(manualPanel);
   const autoGrid=byId("repairStartBtn").closest(".time-grid");
   const modeBar=document.createElement("div");
@@ -50,12 +48,12 @@ V10 工時同步前端；手動計時需經正式 GS manual-v1 能力確認。
   const taipeiLocal=ms=>new Date(ms+8*3600000).toISOString().slice(0,16);
   function manualReset_(){
     manualSupported=false;chooseTimerMode_("auto");manualOrder="";
-    ["mrManualStartAt","mrManualStopAt","mrManualReason"].forEach(id=>byId(id).value="");
+    ["mrManualStartAt","mrManualStopAt"].forEach(id=>byId(id).value="");
     byId("mrManualPreview").textContent="";
   }
   function manualPayload_(){
     const mode=byId("mrManualMode").value;
-    return {mode,manualStartAt:mode==="manualStop"?"":byId("mrManualStartAt").value,manualStopAt:mode==="manualStart"?"":byId("mrManualStopAt").value,manualReason:byId("mrManualReason").value.trim()};
+    return {mode,manualStartAt:mode==="manualStop"?"":byId("mrManualStartAt").value,manualStopAt:mode==="manualStart"?"":byId("mrManualStopAt").value,manualReason:"手動輸入維修時間"};
   }
   function manualPreview_(){
     const x=manualPayload_(),r=latestState;
@@ -75,30 +73,31 @@ V10 工時同步前端；手動計時需經正式 GS manual-v1 能力確認。
     manualSupported=allowed;chooseTimerMode_(selectedTimerMode);if(!allowed)return;
     const select=byId("mrManualMode"),active=!!s.activeStart,old=select.value;
     for(const option of select.options)option.disabled=active?option.value!=="manualStop":option.value==="manualStop";
-    if(manualOrder!==id){manualOrder=id;byId("mrManualStartAt").value=taipeiLocal(Date.now());byId("mrManualStopAt").value=taipeiLocal(Date.now());}
+    if(manualOrder!==id){manualOrder=id;byId("mrManualStartAt").value="";byId("mrManualStopAt").value=taipeiLocal(Date.now());}
     select.value=active?"manualStop":old==="manualStop"?"manualSegment":old||"manualSegment";
-    for(const id of ["mrManualMode","mrManualStartAt","mrManualStopAt","mrManualReason","mrManualSubmit"])byId(id).disabled=busy||savingRepair_;
+    for(const id of ["mrManualMode","mrManualStartAt","mrManualStopAt"])byId(id).disabled=busy||savingRepair_;
     manualPreview_();
   }
   ["mrManualMode","mrManualStartAt","mrManualStopAt"].forEach(id=>byId(id).addEventListener("input",manualPreview_));
   manualPanel.addEventListener("toggle",()=>{if(manualPanel.open)manualPreview_();});
-  byId("mrManualSubmit").onclick=async()=>{
+  // Apply manual timing only on the existing save or close action.
+  async function saveManualIfSelected_(){
+    if(selectedTimerMode!=="manual")return;
     const r=latestState,s=repairState.store,id=repairState.order?.no;
-    if(busy||savingRepair_||!s?.v10Ready||r?.orderNo!==id||r.manualTimerVersion!=="manual-v1"||s.status==="已完成")return;
+    if(busy||!s?.v10Ready||r?.orderNo!==id||r.manualTimerVersion!=="manual-v1"||s.status==="已完成")throw Error("工時狀態尚未確認，請重新開啟工單");
     const {mode,...extra}=manualPayload_();
     const start=mode==="manualStop"?Date.parse(r.activeStartIso||""):Date.parse(extra.manualStartAt+":00+08:00");
     const stop=mode==="manualStart"?Date.now():Date.parse(extra.manualStopAt+":00+08:00");
-    if(!extra.manualReason)return alert("請輸入補登原因");
-    if(!Number.isFinite(start)||!Number.isFinite(stop)||stop<=start||start>Date.now()||stop>Date.now())return alert("請確認起訖時間，不可輸入未來時間，停止須晚於開始");
+    if(!Number.isFinite(start)||!Number.isFinite(stop)||stop<=start||start>Date.now()||stop>Date.now())throw Error("請確認起訖時間，不可輸入未來時間，停止須晚於開始");
     const mr=/^MR(\d{4})(\d{2})(\d{2})\d{2}$/.exec(id);
-    if(!mr||taipeiLocal(start).slice(0,10)<mr[1]+"-"+mr[2]+"-"+mr[3])return alert("補登不得早於報修日期");
-    if(mode!=="manualStop"&&r.activeStartIso)return alert("已有進行中計時，請先停止");
-    if(mode!=="manualStop"&&r.lastStopIso&&start<Date.parse(r.lastStopIso))return alert("開始時間不得早於上次停止時間");
-    if(mode!=="manualStop"&&!r.lastStopIso&&(Number(r.accumulatedMs)>0||r.firstStartIso||(!r.timerEnabled&&(r.startDisplay||!/^$|^0時\s*0+分$/.test(r.workDisplay||"")))))return alert("既有維修時段不完整，請先核對歷史工時");
-    if(!confirm("確認補登時間與原因？本次紀錄將寫入正式工單，並保留操作紀錄。"))return;
-    try{await op(mode,"","",extra);byId("mrManualReason").value="";chooseTimerMode_("auto");}
-    catch(e){alert("補登未確認："+e.message);}
-  };
+    if(!mr||taipeiLocal(start).slice(0,10)<mr[1]+"-"+mr[2]+"-"+mr[3])throw Error("補登不得早於報修日期");
+    if(mode!=="manualStop"&&r.activeStartIso)throw Error("已有進行中計時，請先停止");
+    if(mode!=="manualStop"&&r.lastStopIso&&start<Date.parse(r.lastStopIso))throw Error("開始時間不得早於上次停止時間");
+    if(mode!=="manualStop"&&!r.lastStopIso&&(Number(r.accumulatedMs)>0||r.firstStartIso||(!r.timerEnabled&&(r.startDisplay||!/^$|^0時\s*0+分$/.test(r.workDisplay||"")))))throw Error("既有維修時段不完整，請先核對歷史工時");
+    await op(mode,"","",extra);
+    byId("mrManualStartAt").value="";byId("mrManualStopAt").value=taipeiLocal(Date.now());
+    chooseTimerMode_("auto");
+  }
   async function read(orderNo,timeoutMs=20000){
     const r=await jsonp_("timerState",{orderNo},timeoutMs);
     if(!r||!r.ok||r.orderNo!==orderNo||
@@ -201,7 +200,7 @@ V10 工時同步前端；手動計時需經正式 GS manual-v1 能力確認。
     const clickedAt=Date.now();
     let confirmed=false,refreshFailed=false;
     const id=order.no;
-    const ctrls=["repairStartBtn","repairEndBtn","completeRepairBtn","mrManualSubmit"];
+    const ctrls=["repairStartBtn","repairEndBtn","completeRepairBtn"];
     ctrls.forEach(x=>byId(x).disabled=true);syncManual_();
     // The button itself reacts immediately, without pretending the GS write
     // succeeded. A verified reply remains required before status changes.
@@ -383,10 +382,12 @@ V10 工時同步前端；手動計時需經正式 GS manual-v1 能力確認。
   byId("repairEndBtn").onclick=async()=>{try{await op("pause");}catch(e){alert(e.message);}};
   byId("completeRepairBtn").onclick=async()=>{
     const s=repairState.store;if(!s||s.status==="已完成"||busy||savingRepair_||!s.v10Ready)return;
-    if(relayEnabled_()&&repairRelayPending_(repairState.order)){byId("retryRepairRelayBtn").hidden=false;alert("請先重試前一筆維修附件及 LINE 通知");return;}
+    if(relayEnabled_()&&repairRelayPending_(repairState.order)){byId("retryRepairRelayBtn").hidden=false;alert("請先重試前一筆維修附件歸檔");return;}
     if(!validateRepairFields_())return;
     if(!confirm("確定設備已修復並結案？將提交目前的維修類型、分類、內容與備註，並停止計時。"))return;
+    savingRepair_=true;syncCompleteButton_();
     try{
+      await saveManualIfSelected_();
       await relayEnsureOrderIdentity_(repairState.order);
       const order=repairState.order,photos=[...repairPhotoFiles],media=window.repairDrive?.enabled?[...photos,...window.repairDrive.videoFiles("repair")]:photos;
       // Completion is a record update only. Maintenance media is archived, never sent as a close notification.
@@ -417,6 +418,7 @@ V10 工時同步前端；手動計時需經正式 GS manual-v1 能力確認。
         }
       }
     }catch(e){alert("結案未完成："+e.message);}
+    finally{savingRepair_=false;syncCompleteButton_();syncManual_();}
   };
   // Guard the existing V4 save handler without replacing its verified
   // V10 RBAC synchronization or NAS photo-upload pipeline.
@@ -433,12 +435,13 @@ V10 工時同步前端；手動計時需經正式 GS manual-v1 能力確認。
     const btn=byId("saveRepairBtn"),previous=btn.textContent;
     savingRepair_=true;btn.disabled=true;btn.textContent="⏳ 正在儲存維修資料…";
     syncCompleteButton_();
-    try{await originalSaveRepair_.call(btn);}
+    try{await saveManualIfSelected_();await originalSaveRepair_.call(btn);}
+    catch(e){alert("儲存未完成："+e.message);}
     finally{
       savingRepair_=false;
       syncCompleteButton_();
       btn.disabled=false;
-      btn.textContent=previous;
+      btn.textContent=previous;syncManual_();
     }
   };
   /* 原 V9 刪除端點沒有正式身分驗證，審查分支先關閉刪除 UI。 */
