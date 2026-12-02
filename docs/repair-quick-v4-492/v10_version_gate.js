@@ -12,7 +12,7 @@
   if(!repairBtn) return;
   const oldTitle=repairBtn.getAttribute("title")||"";
   const oldButtonLabel=repairBtn.textContent;
-  const scriptVersion="20261202-v40-maintenance-simple";
+  const scriptVersion="20261202-v41-remember-login";
   window.__mrRelayV2Ready=false;
   window.__mrRelayGateChecked=false;
   repairBtn.disabled=true;
