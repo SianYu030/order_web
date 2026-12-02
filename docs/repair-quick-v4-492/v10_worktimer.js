@@ -1,6 +1,5 @@
 /*
-V10 工時同步候選前端；僅供 GitHub 審查分支使用。
-正式 GS 部署並驗證前，請勿合併至 main。
+V10 工時同步前端；手動計時需經正式 GS manual-v1 能力確認。
 所有計時以 GS 回讀操作 ID 為準，切勿將伺服器金鑰放入 GitHub。
 */
 (function(){
@@ -24,11 +23,33 @@ V10 工時同步候選前端；僅供 GitHub 審查分支使用。
     '<button type="button" id="mrManualSubmit" class="time-action" style="width:100%">確認補登維修時間</button>'+
     '<small>沿用 08:00–12:00、13:00–17:00 計算規則；不重複計算既有時段，不會自動結案。</small></div>';
   byId("repairWork").closest(".work-box").after(manualPanel);
+  const autoGrid=byId("repairStartBtn").closest(".time-grid");
+  const modeBar=document.createElement("div");
+  modeBar.id="mrTimerModeBar";modeBar.setAttribute("role","group");modeBar.setAttribute("aria-label","維修時間登記方式");
+  modeBar.style.cssText="display:none;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0 12px";
+  modeBar.innerHTML='<button type="button" id="mrTimerAutoMode" aria-pressed="true">自動計時</button><button type="button" id="mrTimerManualMode" aria-pressed="false">手動輸入</button>';
+  autoGrid.before(modeBar);
+  manualPanel.querySelector("summary").style.display="none";
+  let manualSupported=false,selectedTimerMode="auto";
+  function chooseTimerMode_(mode){
+    selectedTimerMode=mode==="manual"&&manualSupported?"manual":"auto";
+    const manual=selectedTimerMode==="manual";
+    autoGrid.style.display=manual?"none":"";
+    manualPanel.hidden=!manual;manualPanel.open=manual;
+    modeBar.style.display=manualSupported?"grid":"none";
+    for(const [id,active] of [["mrTimerAutoMode",!manual],["mrTimerManualMode",manual]]){
+      const btn=byId(id);btn.setAttribute("aria-pressed",String(active));
+      btn.style.cssText="min-height:42px;border-radius:10px;border:1px solid #b6c9d9;font-weight:700;font-size:14px;cursor:pointer;background:"+(active?"#142c3b;color:#fff":"#f5f8fb;color:#184a70");
+    }
+    if(manual)manualPreview_();
+  }
+  byId("mrTimerAutoMode").onclick=()=>{if(!busy&&!savingRepair_)chooseTimerMode_("auto");};
+  byId("mrTimerManualMode").onclick=()=>{if(!busy&&!savingRepair_)chooseTimerMode_("manual");};
   let manualOrder="";
   const manualModes=["manualStart","manualStop","manualSegment"];
   const taipeiLocal=ms=>new Date(ms+8*3600000).toISOString().slice(0,16);
   function manualReset_(){
-    manualPanel.open=false;manualPanel.hidden=true;manualOrder="";
+    manualSupported=false;chooseTimerMode_("auto");manualOrder="";
     ["mrManualStartAt","mrManualStopAt","mrManualReason"].forEach(id=>byId(id).value="");
     byId("mrManualPreview").textContent="";
   }
@@ -51,7 +72,7 @@ V10 工時同步候選前端；僅供 GitHub 審查分支使用。
   function syncManual_(){
     const s=repairState.store,r=latestState,id=repairState.order?.no||"";
     const allowed=!!(s?.v10Ready&&r?.orderNo===id&&r.manualTimerVersion==="manual-v1"&&s.status!=="已完成");
-    manualPanel.hidden=!allowed;if(!allowed)return;
+    manualSupported=allowed;chooseTimerMode_(selectedTimerMode);if(!allowed)return;
     const select=byId("mrManualMode"),active=!!s.activeStart,old=select.value;
     for(const option of select.options)option.disabled=active?option.value!=="manualStop":option.value==="manualStop";
     if(manualOrder!==id){manualOrder=id;byId("mrManualStartAt").value=taipeiLocal(Date.now());byId("mrManualStopAt").value=taipeiLocal(Date.now());}
@@ -75,7 +96,7 @@ V10 工時同步候選前端；僅供 GitHub 審查分支使用。
     if(mode!=="manualStop"&&r.lastStopIso&&start<Date.parse(r.lastStopIso))return alert("開始時間不得早於上次停止時間");
     if(mode!=="manualStop"&&!r.lastStopIso&&(Number(r.accumulatedMs)>0||r.firstStartIso||(!r.timerEnabled&&(r.startDisplay||!/^$|^0時\s*0+分$/.test(r.workDisplay||"")))))return alert("既有維修時段不完整，請先核對歷史工時");
     if(!confirm("確認補登時間與原因？本次紀錄將寫入正式工單，並保留操作紀錄。"))return;
-    try{await op(mode,"","",extra);byId("mrManualReason").value="";manualPanel.open=false;}
+    try{await op(mode,"","",extra);byId("mrManualReason").value="";chooseTimerMode_("auto");}
     catch(e){alert("補登未確認："+e.message);}
   };
   async function read(orderNo,timeoutMs=20000){
@@ -291,7 +312,7 @@ V10 工時同步候選前端；僅供 GitHub 審查分支使用。
         syncCompleteButton_();
         if(!confirmed)byId("completeRepairBtn").disabled=true;
       }
-      if(refreshFailed)manualPanel.hidden=true;else syncManual_();
+      if(refreshFailed){manualSupported=false;chooseTimerMode_("auto");}else syncManual_();
     }
   }
   const oldOpen=openRepairOrder;
