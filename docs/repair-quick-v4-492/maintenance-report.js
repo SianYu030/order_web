@@ -257,16 +257,18 @@ function renderMachineHistory(){
  panel.innerHTML='<div class="mr-listhead"><h3>'+esc((selected?.dept||"未明示")+"｜"+(selected?.name||"機台")+" 維修履歷")+'</h3><span class="mr-muted">'+esc(state.machinePeriod==="all"?"全部歷史月份":state.month)+'</span></div><div class="mr-machine-summary"><span>維修紀錄 <b>'+items.length+'</b> 件</span><span>已完成 <b>'+done+'</b> 件</span><span>含零件相關文字 <b>'+parts+'</b> 件</span></div>'+(items.length?'<div class="mr-tablescroll"><table class="mr-history-table"><thead><tr>'+["工單／日期","狀態／類型","故障描述","實際維修內容","更換零件／相關紀錄","處理人／工時"].map(x=>'<th>'+esc(x)+'</th>').join("")+'</tr></thead><tbody>'+rows+'</tbody></table></div>':'<div class="mr-empty">目前查詢範圍沒有該機台的維修紀錄。</div>')+(pages>1?'<div class="mr-pager"><button type="button" data-machine-page="-1" '+(state.machinePage===0?"disabled":"")+'>上一頁</button><span>第 '+(state.machinePage+1)+'／'+pages+' 頁，共 '+items.length+' 筆</span><button type="button" data-machine-page="1" '+(state.machinePage>=pages-1?"disabled":"")+'>下一頁</button></div>':'')+'<div class="mr-data-note">月報依上方月份統計，履歷預設顯示全部月份。零件欄摘錄維修內容與可取得的備註原文，可能包含請購、待更換或建議，非確認已更換清冊。同一廠區可確認的舊名稱已對應至現行設備；無法確認的資料集中在待歸類歷史紀錄，原始名稱保留於履歷明細。W8 舊 330 裁板機紀錄不自動併入 380；設備實體是否相同需另行確認。</div>';
 }
 
+const HIDDEN_REPORT_DEPTS=new Set(["W5","組立區"]);
 function reportDepartments(){
  const result=new Set();
  if(typeof DATA!=="undefined")Object.keys(DATA).forEach(d=>result.add(d));
  for(const o of state.orders){const d=String(o.dept||"").trim();if(d)result.add(d)}
- return ["全部",...[...result].filter(d=>d!=="全部")];
+ return ["全部",...[...result].filter(d=>d!=="全部"&&!HIDDEN_REPORT_DEPTS.has(String(d).trim()))];
 }
 function refreshReportDepartments(){
  const box=$("mrDepts");if(!box)return;
  const depts=reportDepartments();
- if(state.dept!=="全部"&&!depts.includes(state.dept))depts.push(state.dept);
+ if(HIDDEN_REPORT_DEPTS.has(String(state.dept).trim())){state.dept="全部";state.machineCategory="all";state.machine="";state.machinePage=0;state.page={done:0,open:0,special:0};}
+ else if(state.dept!=="全部"&&!depts.includes(state.dept))depts.push(state.dept);
  const old=Array.from(box.querySelectorAll("button")).map(b=>b.dataset.dept);
  if(JSON.stringify(old)!==JSON.stringify(depts))box.innerHTML=depts.map(n=>'<button type="button" data-dept="'+esc(n)+'">'+esc(n)+'</button>').join("");
 }
