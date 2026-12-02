@@ -1128,7 +1128,9 @@ html:has(.video-record-controls:not([hidden])),body:has(.video-record-controls:n
     <input class="login-input" id="repairLoginPassword" name="password" type="password" autocomplete="off" placeholder="請輸入密碼" required>
     <div id="repairRememberBox" hidden style="margin-top:12px">
       <label for="repairRememberLogin" style="display:flex;align-items:center;gap:9px;font-size:14px;font-weight:700;color:#33485d;cursor:pointer"><input id="repairRememberLogin" type="checkbox" style="width:18px;height:18px;accent-color:#184a70">記住帳號及密碼</label>
-      <div style="font-size:12px;color:#64748b;line-height:1.5;margin:5px 0 0 27px">限個人電腦。密碼由瀏覽器保存，請依瀏覽器提示儲存；公用電腦勿勾選。</div>
+      <div style="font-size:12px;color:#64748b;line-height:1.5;margin:5px 0 0 27px">限個人電腦。密碼由瀏覽器保存，公用電腦勿勾選。</div>
+      <div id="repairRememberStatus" role="status" style="font-size:12px;color:#64748b;margin:5px 0 0 27px" hidden></div>
+      <button id="repairFillPassword" type="button" hidden style="border:0;background:transparent;color:#184a70;text-decoration:underline;font-size:13px;padding:8px 0 0;margin-left:27px;cursor:pointer">帶入已儲存的密碼</button>
     </div>
     <div class="login-error hidden" id="repairLoginError">帳號或密碼錯誤，請重新輸入。</div>
     <div class="login-demo">測試帳號：<b>A1702／A2758／3109</b><br>三組初始密碼皆為：<b>1234</b><br>正式版會改由 Apps Script 後端驗證。</div>
@@ -1455,6 +1457,8 @@ function isRepairAccount(account){
 
 // Store only the opt-in account hint, never the password or session token.
 const repairRememberKey_="rightway:repair-quick-v4-492:remember-account-v1";
+let repairCredentialGeneration_=0;
+let repairCredentialWrite_=null;
 function repairRememberedAccount_(){
   try{return localStorage.getItem(repairRememberKey_)||"";}catch(_){return "";}
 }
@@ -1462,24 +1466,74 @@ function repairRememberMode_(){
   const enabled=window.__v10RepairAuthReady===true&&el("repairRememberLogin").checked;
   el("repairLoginForm").autocomplete=enabled?"on":"off";
   el("repairLoginPassword").autocomplete=enabled?"current-password":"off";
+  el("repairFillPassword").hidden=!enabled;
   return enabled;
+}
+function repairRememberStatus_(message){
+  const hint=el("repairRememberStatus");
+  hint.textContent=message||"";hint.hidden=!message;
 }
 function repairForgetAccount_(){
   try{localStorage.removeItem(repairRememberKey_);}catch(_){}
 }
+function repairCanReadCredential_(){
+  return typeof window.PasswordCredential==="function"&&typeof navigator.credentials?.get==="function";
+}
+async function restoreRepairCredential_(interactive=false){
+  const generation=++repairCredentialGeneration_;
+  const field=el("repairLoginPassword"),account=el("repairLoginAccount").value.trim().toUpperCase();
+  if(!repairRememberMode_()||!account||field.value||el("repairLoginSubmit").disabled)return;
+  const current=()=>generation===repairCredentialGeneration_&&el("repairRememberLogin").checked&&!el("repairLoginModal").classList.contains("hidden")&&!el("repairLoginSubmit").disabled&&el("repairLoginAccount").value.trim().toUpperCase()===account;
+  if(!repairCanReadCredential_()){
+    if(current())repairRememberStatus_("請點選密碼欄，使用瀏覽器已儲存的密碼。");
+    return;
+  }
+  if(repairCredentialWrite_){await repairCredentialWrite_;if(!current()||field.value)return;}
+  try{
+    const credential=await navigator.credentials.get({password:true,mediation:interactive?"required":"silent"});
+    if(!current()||field.value)return;
+    if(credential?.type==="password"&&String(credential.id).trim().toUpperCase()===account&&credential.password){
+      field.value=credential.password;
+      repairRememberStatus_("");
+      el("repairFillPassword").hidden=true;
+    }else{
+      repairRememberStatus_("尚未取得密碼，請帶入已儲存的密碼，或登入後允許瀏覽器儲存。");
+    }
+  }catch(_){
+    if(current()&&!field.value)repairRememberStatus_("瀏覽器未提供密碼，請點選密碼欄使用密碼管理員。");
+  }
+}
 el("repairRememberLogin").addEventListener("change",()=>{
-  if(!repairRememberMode_()){repairForgetAccount_();el("repairLoginPassword").value="";}
+  ++repairCredentialGeneration_;
+  if(!repairRememberMode_()){repairForgetAccount_();el("repairLoginPassword").value="";repairRememberStatus_("");}
+  else{restoreRepairCredential_();}
+});
+el("repairFillPassword").addEventListener("click",()=>{
+  if(!repairCanReadCredential_()){el("repairLoginPassword").focus();return;}
+  restoreRepairCredential_(true);
+});
+el("repairLoginAccount").addEventListener("input",()=>{
+  ++repairCredentialGeneration_;el("repairLoginPassword").value="";repairRememberStatus_("");
+  el("repairFillPassword").hidden=!el("repairRememberLogin").checked;
+});
+el("repairLoginPassword").addEventListener("input",()=>{
+  ++repairCredentialGeneration_;repairRememberStatus_("");
+  el("repairFillPassword").hidden=!!el("repairLoginPassword").value||!el("repairRememberLogin").checked;
 });
 function rememberVerifiedRepairLogin_(account,password){
+  ++repairCredentialGeneration_;
   if(!repairRememberMode_()){repairForgetAccount_();return;}
   try{localStorage.setItem(repairRememberKey_,account);}catch(_){}
-  // The browser owns password storage and user consent. Other browsers
-  // can use the standard form autocomplete and their native save prompt.
   if(typeof window.PasswordCredential==="function"&&typeof navigator.credentials?.store==="function"){
-    try{Promise.resolve(navigator.credentials.store(new window.PasswordCredential({id:account,password}))).catch(()=>{});}catch(_){}
+    try{
+      const write=Promise.resolve(navigator.credentials.store(new window.PasswordCredential({id:account,password}))).catch(()=>null);
+      repairCredentialWrite_=write;
+      write.finally(()=>{if(repairCredentialWrite_===write)repairCredentialWrite_=null;});
+    }catch(_){}
   }
 }
 function showRepairLogin(){
+  ++repairCredentialGeneration_;
   el("repairLoginError").classList.add("hidden");
   const ready=window.__v10RepairAuthReady===true;
   const remembered=ready?repairRememberedAccount_():"";
@@ -1487,14 +1541,17 @@ function showRepairLogin(){
   el("repairRememberLogin").checked=!!remembered;
   el("repairLoginPassword").value="";
   el("repairLoginAccount").value=remembered;
+  repairRememberStatus_("");
   repairRememberMode_();
   el("repairLoginModal").classList.remove("hidden");
   setTimeout(()=>{
     if(!el("repairLoginModal").classList.contains("hidden"))
       el(remembered?"repairLoginPassword":"repairLoginAccount").focus();
   },80);
+  if(remembered)restoreRepairCredential_();
 }
 function hideRepairLogin(){
+  ++repairCredentialGeneration_;
   el("repairLoginModal").classList.add("hidden");
   el("repairLoginPassword").value="";
 }
