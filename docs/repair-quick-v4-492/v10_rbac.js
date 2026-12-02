@@ -60,10 +60,10 @@
  doRepairLogin=async function(){
    const account=el("repairLoginAccount").value.trim().toUpperCase();
    const password=el("repairLoginPassword").value;
-   const b=el("repairLoginSubmit"),hint=el("repairLoginError");
+   const b=el("repairLoginSubmit"),hint=el("repairLoginError"),remember=el("repairRememberLogin");
    if(b.disabled)return;
    const originalLabel=b.textContent;
-   b.disabled=true;el("repairRememberLogin").disabled=true;b.textContent="登入驗證中…";hint.classList.add("hidden");
+   b.disabled=true;remember.disabled=true;b.textContent="登入驗證中…";hint.classList.add("hidden");
    try{
      const requestId=uuid();
      try{await post({action:"authLogin",requestId,account,password});}catch(e){}
@@ -74,12 +74,11 @@
      repairAuth=true;currentRepairUser=account;
      el("repairLoginUser").textContent=account+"｜機修管理員";
      rememberVerifiedRepairLogin_(account,password);
-     el("repairLoginPassword").value="";
-     hideRepairLogin();const targetMode=pendingMonthlyLogin?"monthly":"repair";pendingMonthlyLogin=false;switchMode(targetMode);
+     hideRepairLogin(true);const targetMode=pendingMonthlyLogin?"monthly":"repair";pendingMonthlyLogin=false;switchMode(targetMode);
    }catch(e){
      auth=null;repairAuth=false;currentRepairUser="";
      hint.textContent="登入失敗："+e.message;hint.classList.remove("hidden");
-   }finally{b.disabled=false;el("repairRememberLogin").disabled=false;b.textContent=originalLabel;}
+   }finally{b.disabled=false;remember.disabled=false;b.textContent=originalLabel;}
  };
  // Login-screen recovery requires a verified admin reset. Logged-in users can change own passwords.
  el("repairLoginChangePasswordBtn").onclick=()=>alert("請先登入機修管理員，再從右上角「修改密碼」變更；忘記密碼請洽系統管理人。");
