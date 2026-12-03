@@ -1,4 +1,4 @@
-/* V45: one-click, single-slide 4K 16:9 PowerPoint report. */
+/* V46: one-click, single-slide 4K 16:9 PowerPoint or PNG report. */
 (function(){
 "use strict";
 const W=1920,H=1080,S=2, M=36, INK="#173b5a", BLUE="#145ca7", MUTED="#526c82", LINE="#d6e3ef";
@@ -143,7 +143,8 @@ function download(blob,name){
 }
 let active=null;
 function close(){if(active){active.cancelled=true;active=null}}
-async function open(m,authorized){
+async function open(m,authorized,format="pptx"){
+ if(!["pptx","png"].includes(format))throw Error("不支援的匯出格式");
  if(!authorized())throw Error("請先重新登入維修工作台");
  if(active)throw Error("正在匯出，請勿重複操作");
  const session={cancelled:false};active=session;
@@ -152,6 +153,7 @@ async function open(m,authorized){
  try{
   if(document.fonts?.ready)await document.fonts.ready;check();
   canvas=summary(m);const image=await png(canvas);check();
+  if(format==="png"){download(image,m.fileName+"_16x9.png");return}
   const bytes=new Uint8Array(await image.arrayBuffer());check();
   const file=new Blob(zipParts(deckEntries([bytes])),{type:"application/vnd.openxmlformats-officedocument.presentationml.presentation"});
   download(file,m.fileName+"_16x9.pptx");

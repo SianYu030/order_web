@@ -304,28 +304,28 @@ function buildPptModel(){
  return {title:month+" 設備維修月報",scope,fileName,stamp:new Date(state.syncedAt).toLocaleString("zh-TW",{timeZone:"Asia/Taipei"}),kpis,depts,types,top:rankMachinesByDept(monthly),trend,specialSummary:specialDeptSummary(special),sections};
 }
 let pptExporting=false;
-async function exportPpt(){
+async function exportPpt(format="pptx"){
  if(pptExporting)return;
- const button=$("mrExportPpt");
+ const button=$(format==="png"?"mrExportPng":"mrExportPpt"),buttons=[$("mrExportPpt"),$("mrExportPng")].filter(Boolean);
  pptExporting=true;
- if(button){button.disabled=true;button.textContent="匯出中…"}
+ buttons.forEach(b=>b.disabled=true);if(button)button.textContent="匯出中…";
  try{
   const token=typeof v10AuthToken_==="function"?v10AuthToken_():"";
   if(!token)throw Error("請先重新登入維修工作台");
   if(!state.loaded||state.busy||state.error)throw Error("請先完成最新月報資料同步，再匯出 PPT。");
   if(!window.maintenancePpt)throw Error("PPT 匯出模組未載入，請重新整理");
-  await window.maintenancePpt.open(buildPptModel(),()=>typeof v10AuthToken_==="function"&&v10AuthToken_()===token);
+  await window.maintenancePpt.open(buildPptModel(),()=>typeof v10AuthToken_==="function"&&v10AuthToken_()===token,format);
  }catch(e){alert(e.message||"無法產生 PPT")}
  finally{
   pptExporting=false;
-  if(button){button.textContent="匯出 PPT";button.disabled=!state.loaded||state.busy||!!state.error;}
+  if(button)button.textContent=format==="png"?"匯出 PNG（4K）":"匯出 PPT";buttons.forEach(b=>b.disabled=!state.loaded||state.busy||!!state.error);
  }
 }
 function render(){
  if(!root)return;
  refreshReportDepartments();
  renderMachineHistory();
- if($("mrExportPpt"))$("mrExportPpt").disabled=pptExporting||!state.loaded||state.busy||!!state.error;
+ ["mrExportPpt","mrExportPng"].forEach(id=>{if($(id))$(id).disabled=pptExporting||!state.loaded||state.busy||!!state.error;});
  const {regular,monthly,special,open,done}=getScoped();
  const historyPending=monthly.filter(o=>o._history&&!isDone(o));
  const unknownHours=monthly.filter(o=>o._history&&o.historyHours==null).length;
@@ -360,7 +360,7 @@ function make(){
  if(initialised)return;
  root=$("monthlyReportRoot");if(!root)return;
  root.innerHTML='<div class="mr-title"><div><h2>' + mrSvgIcon("wrench") + '維修月報</h2><p>設備維修統計與'+esc(SPECIAL)+'</p></div><span class="mr-last">資料來源：正式機修維修單及歷史維修資料</span></div>'+
- '<div class="mr-control"><label for="mrMonth">月份</label><div class="mr-month"><button type="button" id="mrMonthPrev" aria-label="上一個月" title="上一個月"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button><input id="mrMonth" type="month"><button type="button" id="mrMonthNext" aria-label="下一個月" title="下一個月"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button></div><label>廠區</label><div id="mrDepts" class="mr-dept">'+["全部","E3","E4","E5","W8","W8整修&組立","空壓機室"].map(n=>'<button type="button" data-dept="'+esc(n)+'">'+esc(n)+'</button>').join("")+'</div><button class="mr-reload" type="button" id="mrReload">↻ 更新資料</button><button class="mr-reload" type="button" id="mrExportPpt" disabled style="background:#214e72">匯出 PPT</button><div class="mr-machine-control"><label for="mrMachineCategory">類別</label><select id="mrMachineCategory"><option value="all">全部設備類別</option></select><label for="mrMachine">機台</label><select id="mrMachine"><option value="">全部機台</option></select><label for="mrMachinePeriod">履歷範圍</label><select id="mrMachinePeriod"><option value="all">全部歷史月份</option><option value="month">所選月份</option></select></div></div>'+
+ '<div class="mr-control"><label for="mrMonth">月份</label><div class="mr-month"><button type="button" id="mrMonthPrev" aria-label="上一個月" title="上一個月"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button><input id="mrMonth" type="month"><button type="button" id="mrMonthNext" aria-label="下一個月" title="下一個月"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button></div><label>廠區</label><div id="mrDepts" class="mr-dept">'+["全部","E3","E4","E5","W8","W8整修&組立","空壓機室"].map(n=>'<button type="button" data-dept="'+esc(n)+'">'+esc(n)+'</button>').join("")+'</div><button class="mr-reload" type="button" id="mrReload">↻ 更新資料</button><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="mr-reload" type="button" id="mrExportPpt" disabled style="background:#214e72;margin-left:0">匯出 PPT</button><button class="mr-reload" type="button" id="mrExportPng" disabled style="background:#21684e;border-color:#21684e;margin-left:0">匯出 PNG（4K）</button></div><div class="mr-machine-control"><label for="mrMachineCategory">類別</label><select id="mrMachineCategory"><option value="all">全部設備類別</option></select><label for="mrMachine">機台</label><select id="mrMachine"><option value="">全部機台</option></select><label for="mrMachinePeriod">履歷範圍</label><select id="mrMachinePeriod"><option value="all">全部歷史月份</option><option value="month">所選月份</option></select></div></div>'+
  '<div class="mr-notice" id="mrFetchStatus">正在準備月報資料…</div><div class="mr-kpis" id="mrKpis"></div><div class="mr-panels" id="mrPanels"></div><article class="mr-list mr-machine-history" id="mrMachineHistory" hidden></article><div class="mr-lists" id="mrLists"></div>';
  $("mrMonthPrev").onclick=()=>{state.month=monthAdd(state.month,-1);state.machinePage=0;state.page={done:0,open:0,special:0};render()};
  $("mrMonthNext").onclick=()=>{state.month=monthAdd(state.month,1);state.machinePage=0;state.page={done:0,open:0,special:0};render()};
@@ -371,7 +371,8 @@ function make(){
  $("mrMachinePeriod").onchange=e=>{state.machinePeriod=e.target.value==="month"?"month":"all";state.machinePage=0;render()};
  $("mrMachineHistory").addEventListener("click",e=>{const b=e.target.closest("button[data-machine-page]");if(!b)return;state.machinePage=Math.max(0,state.machinePage+Number(b.dataset.machinePage));render()});
  $("mrReload").onclick=()=>reload();
- $("mrExportPpt").onclick=exportPpt;
+ $("mrExportPpt").onclick=()=>exportPpt("pptx");
+ $("mrExportPng").onclick=()=>exportPpt("png");
  $("mrLists").addEventListener("click",e=>{
   const btn=e.target.closest("button[data-action]");if(!btn)return;
   const kind=btn.dataset.kind,action=btn.dataset.action;
