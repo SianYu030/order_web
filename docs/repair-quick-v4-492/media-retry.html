@@ -81,12 +81,13 @@ const recoveryV1=(()=>{
  function save(x){if(!valid(x,x.no,x.epoch))return false;try{const k=key(x.no,x.epoch),s=JSON.stringify(x);localStorage.setItem(k,s);return localStorage.getItem(k)===s;}catch{return false;}}
  function begin(no,epoch,eventId,createRequestId,files,layout){const x={v:1,no,epoch,eventId,createRequestId,files:files.map(sign),layout,at:Date.now()};return save(x)?x:null;}
  function complete(x,rs){if(!validReceipts(x,rs))throw Error("整批附件回執不一致，停止 LINE 派送");x.receipts=rs.map(r=>({sessionId:r.sessionId,orderEpoch:r.orderEpoch,mediaLayout:r.mediaLayout,md5:r.md5}));return save(x);}
+ function markQueued(x){if(!validReceipts(x,x.receipts))return false;x.queuedAt=Date.now();return save(x);}
  function clear(x){try{localStorage.removeItem(key(x.no,x.epoch));}catch{}}
- return {begin,load,complete,clear,sameFiles,validReceipts};
+ return {begin,load,complete,markQueued,clear,sameFiles,validReceipts};
 })();
   const intent=recoveryV1.load(supplied,epoch);
   if(/^MR20\d{8}$/.test(supplied)){mr.value=supplied;mr.readOnly=true;}
-  if(intent){status.textContent=intent.receipts?"原工單附件已保存，直接按下按鈕確認原 LINE 通知，不必重選附件。":"請依原順序選回全部原始附件（含已保存的檔案），以原工作階段核對及補傳；勿另外重建工單。";button.textContent="恢復原工單整批附件與 LINE";}
+  if(intent?.queuedAt){status.textContent="原工單已排程 LINE，但尚未確認送達。請勿重複送單或補傳；請管理員核對原通知事件。";button.textContent="等待 LINE 送達確認";button.disabled=true;}else if(intent){status.textContent=intent.receipts?"原工單附件已保存，直接按下按鈕確認原 LINE 通知，不必重選附件。":"請依原順序選回全部原始附件（含已保存的檔案），以原工作階段核對及補傳；勿另外重建工單。";button.textContent="恢復原工單整批附件與 LINE";}
   const SYNC_API_URL="https://script.google.com/macros/s/AKfycbwo0-nCm0hVVBhAgAIkBK5RGzpl8K1aGhbbBDCN_JAkXqZY82AenX9L7o702LLmnMYx/exec";
   const EXPECTED_SPREADSHEET_ID="13qpQWg3tKOXd1BC0XPsK7DsIxG1sBaVI6-yRpERIRMQ";
   const EXPECTED_BACKEND_VERSION="V9-deletefix-20261005";
@@ -144,6 +145,7 @@ const recoveryV1=(()=>{
   }
   document.getElementById("recoverForm").addEventListener("submit",async event=>{
     event.preventDefault();
+    if(intent?.queuedAt){update("原通知已排程，請管理員確認發送結果；不會重複提交。","bad");return;}
     const no=mr.value.trim().toUpperCase();
     const list=[...photos.files,...video.files,...videoCapture.files];
     if(video.files.length&&videoCapture.files.length){
@@ -163,7 +165,7 @@ const recoveryV1=(()=>{
       const results=intent?.receipts||await bridge.uploadFiles(list,no,"報修照片",(i,total)=>{
         update("正在處理第 "+i+"／"+total+" 個附件，請保持頁面開啟…");
       },epoch,mediaLayout,!!intent);
-      if(intent){if(!recoveryV1.complete(intent,results))throw Error("無法保存完整回執，停止 LINE 提交");await commitOriginal(intent,results);recoveryV1.clear(intent);update("原工單附件已核對，LINE 原事件已排入整批派送（待實際送達）。","ok");button.textContent="原工單 LINE 已排入派送";return;}
+      if(intent){if(!recoveryV1.complete(intent,results))throw Error("無法保存完整回執，停止 LINE 提交");await commitOriginal(intent,results);recoveryV1.markQueued(intent);update("原工單附件已核對，LINE 原事件已排入整批派送（待實際送達）。","ok");button.textContent="原工單 LINE 已排入派送，待送達";return;}
       update("✅ 已核對 "+results.length+" 個附件完整回執，MR 工單："+no+"。\n"+(results.some(r=>r.source==="fast-intake")?"附件已驗證保存，Drive／F 槽待歸檔。":"Drive 已保存，F 槽待同步核對。")+"\n工單沒有重建，LINE 沒有重送。","ok");
       button.textContent="附件已確認上傳成功";
     }catch(err){
@@ -171,7 +173,7 @@ const recoveryV1=(()=>{
       update("⚠️ 尚未全部完成："+details+"\n已確認的附件會在本頁重試時跳過。請保留這頁並再次按補傳，不要重送報修工單。","bad");
       button.textContent="再次補傳未完成的附件";
     }finally{
-      button.disabled=false;
+      button.disabled=!!intent?.queuedAt;
     }
   });
 })();
