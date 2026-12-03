@@ -1,4 +1,4 @@
-/* V44: offline client-side 16:9 PNG and image-based PowerPoint export. */
+/* V45: one-click, single-slide 4K 16:9 PowerPoint report. */
 (function(){
 "use strict";
 const W=1920,H=1080,S=2, M=36, INK="#173b5a", BLUE="#145ca7", MUTED="#526c82", LINE="#d6e3ef";
@@ -46,14 +46,14 @@ function panel(c,x,y,w,h,title,color=BLUE){
 }
 function tablePreview(c,section,x,y,w,h,limit,ratios,showCount=true){
  const color=section.color;panel(c,x,y,w,h,fit(c,section.shortTitle+"（"+section.rows.length+" 件）",w-(section.rows.length>limit?155:26),23,true),color);
- if(showCount&&section.rows.length>limit)txt(c,"摘要前 "+limit+" 件",x+w-15,y+15,17,MUTED,false,"right");
+ if(showCount&&section.rows.length>limit)txt(c,"另 "+(section.rows.length-limit)+" 件",x+w-15,y+15,17,MUTED,false,"right");
  if(!section.rows.length){txt(c,"目前沒有符合條件的紀錄。",x+15,y+60,22,MUTED);return}
  const headY=y+45, inner=w-24, rowH=Math.floor((h-53-31)/limit), sizes=ratios.map(r=>r*inner);
  let cx=x+12;rect(c,cx,headY,inner,30,"#e7f0f8");
  section.headers.forEach((v,i)=>{txt(c,fit(c,v,sizes[i]-10,16,true),cx+5,headY+6,16,INK,true);cx+=sizes[i]});
  section.rows.slice(0,limit).forEach((row,r)=>{
   const yy=headY+30+r*rowH;rect(c,x+12,yy,inner,rowH,r%2?"#ffffff":"#f6f9fc");
-  cx=x+12;row.forEach((v,i)=>{const n=Math.max(1,Math.min(2,Math.floor((rowH-5)/21)));clippedText(c,string(v),cx+5,yy+4,sizes[i]-10,17,i===0?BLUE:INK,i===0,n,21);cx+=sizes[i]});line(c,x+12,yy+rowH,x+w-12,yy+rowH);
+  cx=x+12;row.forEach((v,i)=>{const n=Math.max(1,Math.min(2,Math.floor((rowH-5)/21)));clippedText(c,i===1&&/^\d{4}-\d{2}-\d{2}$/.test(String(v))?String(v).slice(2).replaceAll("-","/"):string(v),cx+5,yy+4,sizes[i]-10,17,i===0?BLUE:INK,i===0,n,21);cx+=sizes[i]});line(c,x+12,yy+rowH,x+w-12,yy+rowH);
  });
 }
 function summary(m){
@@ -88,38 +88,8 @@ function summary(m){
  tablePreview(c,m.sections[0],M,539,half,288,4,[.19,.11,.075,.16,.29,.095,.08]);
  tablePreview(c,m.sections[1],M+half+gap,539,half,288,4,[.19,.12,.09,.18,.25,.10,.07]);
  const special=m.sections[2], specialTitle=special.shortTitle+(m.specialSummary?" ｜ "+m.specialSummary:"");
- tablePreview(c,{...special,shortTitle:specialTitle},M,840,W-2*M,183,2,[.14,.09,.08,.43,.12,.14]);
- footer(c,m,"16:9 簡報總覽 ｜ 完整明細另頁");return canvas;
-}
-function detailPages(m){
- const {canvas,c}=makeCanvas();const pages=[];const inner=W-2*M-24, size=23, lh=30, top=157, bottom=1020, maxLines=Math.floor((bottom-top-16)/lh);
- for(const section of m.sections){
-  if(!section.rows.length)continue;
-  const ratios=section.ratios, widths=ratios.map(r=>r*inner);
-  let page={section,rows:[],height:0};const newPage=()=>{if(page.rows.length)pages.push(page);page={section,rows:[],height:0}};
-  section.rows.forEach(row=>{
-   const lines=row.map((v,i)=>wrap(c,string(v),widths[i]-18,size,i===0));
-   const n=Math.max(...lines.map(a=>a.length));let offset=0;
-   while(offset<n){
-    let room=Math.floor((bottom-top-page.height-14)/lh);if(room<1){newPage();room=maxLines}
-    const count=Math.min(n-offset,room), height=count*lh+14;
-    page.rows.push({lines:lines.map(a=>a.slice(offset,offset+count)),height});page.height+=height;offset+=count;
-    if(offset<n)newPage();
-   }
-  });newPage();
- }
- canvas.width=1;canvas.height=1;
- return pages;
-}
-function detailCanvas(m,page,index,total){
- const {canvas,c}=makeCanvas(),s=page.section;header(c,m,m.title+" ｜ "+s.shortTitle,m.scope);
- txt(c,fit(c,s.note||"",W-2*M,18),M,103,18,MUTED);
- const inner=W-2*M-24, widths=s.ratios.map(r=>r*inner);let x=M+12,y=157;
- rect(c,M+12,119+8,inner,30,"#e5eff8");
- s.headers.forEach((v,i)=>{txt(c,fit(c,v,widths[i]-18,20,true),x+9,132,20,INK,true);x+=widths[i]});
- page.rows.forEach((r,i)=>{rect(c,M+12,y,inner,r.height,i%2?"#ffffff":"#f7fafd");x=M+12;
- r.lines.forEach((lines,j)=>{lines.forEach((l,k)=>txt(c,l,x+9,y+7+k*30,23,j===0?BLUE:INK,j===0));x+=widths[j]});line(c,M+12,y+r.height,W-M-12,y+r.height);y+=r.height});
- footer(c,m,"完整明細 ｜ 第 "+index+" / "+total+" 頁");return canvas;
+ tablePreview(c,{...special,shortTitle:specialTitle},M,840,W-2*M,183,3,[.14,.09,.08,.43,.12,.14]);
+ footer(c,m,"16:9 總覽 ｜ 完整明細請至網站查閱");return canvas;
 }
 const xml=s=>'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'+s;
 const P="http://schemas.openxmlformats.org/presentationml/2006/main", A="http://schemas.openxmlformats.org/drawingml/2006/main", R="http://schemas.openxmlformats.org/officeDocument/2006/relationships", PK="http://schemas.openxmlformats.org/package/2006/relationships", CT="http://schemas.openxmlformats.org/package/2006/content-types";
@@ -172,30 +142,20 @@ function download(blob,name){
  const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=name;a.style.display="none";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
 }
 let active=null;
-function close(){if(active){active.cancelled=true;active.el.remove();active=null}}
-function open(m,authorized){
- if(!authorized())throw Error("請先重新登入維修工作台");close();
- const el=document.createElement("div");el.style.cssText="position:fixed;inset:0;z-index:13000;background:#102737aa;display:flex;align-items:center;justify-content:center;padding:10px";
- const box=document.createElement("section");box.setAttribute("role","dialog");box.setAttribute("aria-label","PPT 簡報匯出");box.style.cssText="width:min(1100px,100%);max-height:95vh;overflow:auto;background:#fff;border-radius:14px;padding:16px;box-sizing:border-box";
- const head=document.createElement("div");head.style.cssText="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px";
- const title=document.createElement("strong");title.textContent="PPT 簡報匯出（16:9）";title.style.cssText="font-size:19px;color:#145ca7;margin-right:auto";
- function button(label,color){const b=document.createElement("button");b.type="button";b.textContent=label;b.style.cssText="border:0;border-radius:8px;padding:11px 15px;color:white;background:"+color+";font-weight:700;cursor:pointer";return b}
- const ppt=button("下載完整 PPTX","#185e9e"),image=button("下載總覽 PNG（4K）","#21684e"),exit=button("關閉","#657789");
- head.append(title,ppt,image,exit);box.append(head);const status=document.createElement("div");status.setAttribute("role","status");status.style.cssText="font-size:13px;color:#526c82;margin:8px 0";status.textContent="總覽圖片 3840 × 2160，直接插入 16:9 投影片。PPTX 另含完整明細，內容為圖片。";box.append(status);
- const preview=summary(m);preview.style.cssText="width:100%;height:auto;display:block;border:1px solid #d6e3ef";box.append(preview);el.append(box);document.body.append(el);
- const session={el,cancelled:false};active=session;exit.onclick=close;
+function close(){if(active){active.cancelled=true;active=null}}
+async function open(m,authorized){
+ if(!authorized())throw Error("請先重新登入維修工作台");
+ if(active)throw Error("正在匯出，請勿重複操作");
+ const session={cancelled:false};active=session;
  const check=()=>{if(session.cancelled||!authorized())throw Error("已取消匯出或登入失效")};
- async function run(kind){
-  ppt.disabled=image.disabled=true;try{check();status.textContent="正在產生 4K 簡報…";
-   if(document.fonts?.ready)await document.fonts.ready;check();
-   const first=summary(m),firstBlob=await png(first);first.width=1;first.height=1;check();
-   if(kind==="png"){download(firstBlob,m.fileName+"_總覽_16x9.png");status.textContent="已送出 PNG 下載。";return}
-   const pages=detailPages(m),images=[new Uint8Array(await firstBlob.arrayBuffer())];let bytes=images[0].length;
-   for(let i=0;i<pages.length;i++){check();status.textContent="正在產生明細 "+(i+1)+" / "+pages.length+"…";const canvas=detailCanvas(m,pages[i],i+2,pages.length+1),blob=await png(canvas);canvas.width=1;canvas.height=1;const data=new Uint8Array(await blob.arrayBuffer());bytes+=data.length;if(bytes>300*1024*1024)throw Error("簡報超過 300 MB，請縮小廠別或設備範圍後匯出");images.push(data)}
-   check();const file=new Blob(zipParts(deckEntries(images)),{type:"application/vnd.openxmlformats-officedocument.presentationml.presentation"});download(file,m.fileName+"_16x9.pptx");status.textContent="已送出 PPTX 下載，共 "+images.length+" 頁。";
-  }catch(e){if(!session.cancelled)status.textContent="匯出未完成："+(e.message||e)}finally{ppt.disabled=image.disabled=false}
- }
- ppt.onclick=()=>run("pptx");image.onclick=()=>run("png");
+ let canvas;
+ try{
+  if(document.fonts?.ready)await document.fonts.ready;check();
+  canvas=summary(m);const image=await png(canvas);check();
+  const bytes=new Uint8Array(await image.arrayBuffer());check();
+  const file=new Blob(zipParts(deckEntries([bytes])),{type:"application/vnd.openxmlformats-officedocument.presentationml.presentation"});
+  download(file,m.fileName+"_16x9.pptx");
+ }finally{if(canvas){canvas.width=1;canvas.height=1}if(active===session)active=null}
 }
 window.maintenancePpt={open,close};
 })();
