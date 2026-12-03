@@ -303,20 +303,29 @@ function buildPptModel(){
  if(depts.length>7)sections.push(section("各廠區報修件數完整統計",["廠別","報修件數"],depts,[.7,.3],"#145ca7","總覽圖表將較後面的廠別合併為其他廠區合計；本頁列出各廠別實際件數。"));
  return {title:month+" 設備維修月報",scope,fileName,stamp:new Date(state.syncedAt).toLocaleString("zh-TW",{timeZone:"Asia/Taipei"}),kpis,depts,types,top:rankMachinesByDept(monthly),trend,specialSummary:specialDeptSummary(special),sections};
 }
-function exportPpt(){
+let pptExporting=false;
+async function exportPpt(){
+ if(pptExporting)return;
+ const button=$("mrExportPpt");
+ pptExporting=true;
+ if(button){button.disabled=true;button.textContent="匯出中…"}
  try{
   const token=typeof v10AuthToken_==="function"?v10AuthToken_():"";
   if(!token)throw Error("請先重新登入維修工作台");
   if(!state.loaded||state.busy||state.error)throw Error("請先完成最新月報資料同步，再匯出 PPT。");
   if(!window.maintenancePpt)throw Error("PPT 匯出模組未載入，請重新整理");
-  window.maintenancePpt.open(buildPptModel(),()=>typeof v10AuthToken_==="function"&&v10AuthToken_()===token);
+  await window.maintenancePpt.open(buildPptModel(),()=>typeof v10AuthToken_==="function"&&v10AuthToken_()===token);
  }catch(e){alert(e.message||"無法產生 PPT")}
+ finally{
+  pptExporting=false;
+  if(button){button.textContent="匯出 PPT";button.disabled=!state.loaded||state.busy||!!state.error;}
+ }
 }
 function render(){
  if(!root)return;
  refreshReportDepartments();
  renderMachineHistory();
- if($("mrExportPpt"))$("mrExportPpt").disabled=!state.loaded||state.busy||!!state.error;
+ if($("mrExportPpt"))$("mrExportPpt").disabled=pptExporting||!state.loaded||state.busy||!!state.error;
  const {regular,monthly,special,open,done}=getScoped();
  const historyPending=monthly.filter(o=>o._history&&!isDone(o));
  const unknownHours=monthly.filter(o=>o._history&&o.historyHours==null).length;
