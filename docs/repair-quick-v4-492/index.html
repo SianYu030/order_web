@@ -2605,8 +2605,9 @@ const recoveryV1=(()=>{
  function save(x){if(!valid(x,x.no,x.epoch))return false;try{const k=key(x.no,x.epoch),s=JSON.stringify(x);localStorage.setItem(k,s);return localStorage.getItem(k)===s;}catch{return false;}}
  function begin(no,epoch,eventId,createRequestId,files,layout){const x={v:1,no,epoch,eventId,createRequestId,files:files.map(sign),layout,at:Date.now()};return save(x)?x:null;}
  function complete(x,rs){if(!validReceipts(x,rs))throw Error("整批附件回執不一致，停止 LINE 派送");x.receipts=rs.map(r=>({sessionId:r.sessionId,orderEpoch:r.orderEpoch,mediaLayout:r.mediaLayout,md5:r.md5}));return save(x);}
+ function markQueued(x){if(!validReceipts(x,x.receipts))return false;x.queuedAt=Date.now();return save(x);}
  function clear(x){try{localStorage.removeItem(key(x.no,x.epoch));}catch{}}
- return {begin,load,complete,clear,sameFiles,validReceipts};
+ return {begin,load,complete,markQueued,clear,sameFiles,validReceipts};
 })();
 const relayCommitAttempts_=new Map();
 function relayReceiptMatches_(r,eventId,orderNo,count){
@@ -2702,10 +2703,10 @@ function renderReportReceiptV39_(kind,hasMedia=false){
   el("againBtn").hidden=busy;
   el("successHomeBtn").disabled=busy;
   el("againBtn").disabled=busy;
-  el("successTitle").textContent=busy?"報修送出中…":done?"報修完成":"工單已建立";
+  el("successTitle").textContent=busy?"報修送出中…":done?"報修完成":kind==="queued"?"工單已建立，LINE 待送達":"工單已建立";
   el("successText").textContent=busy?"請保持此頁開啟。":done?
     (hasMedia?"工單及附件已送出。":"工單已送出。"):
-    kind==="media"?"部分附件尚未完成，請補傳原工單。":"LINE 通知尚未完全確認，請勿重複送單。";
+    kind==="media"?"部分附件尚未完成，請補傳原工單。":kind==="queued"?"附件已保存，LINE 已排程但尚未確認送達。請勿重複報修；若群組未收到，請保留原工單編號。":"LINE 通知尚未完全確認，請勿重複送單。";
 }
 function reportRequestDefinitelyRejected_(detail){
   return /^工單MR20\d{8}的舊照片尚未完成 NAS 清理確認；請稍後再送出，不會跳號$/.test(String(detail||"").trim());
@@ -2900,7 +2901,7 @@ el("submitBtn").onclick=async()=>{
         try{
           if(recoveryIntent)recoveryV1.complete(recoveryIntent,relayReceipts);
           await relayCommit_(data.orderNo,data.photoEpoch,data.lineRelayEventId,relayReceipts,state.requestId);
-          if(recoveryIntent)recoveryV1.clear(recoveryIntent);
+          if(recoveryIntent)recoveryV1.markQueued(recoveryIntent);
           stage.line="已排入整批派送（待發送確認）";
           lineResult.message="｜LINE 已排入整批派送（待確認）";
         }catch(err){
@@ -2915,7 +2916,7 @@ el("submitBtn").onclick=async()=>{
     if(pendingReportMediaRetry)pendingReportMediaRetry.lineMsg=lineResult.message;
     const totalMs=Math.round(performance.now()-requestStartAt);
     const receiptKind=pendingReportMediaRetry?(pendingReportMediaRetry.receipts?"line":"media"):
-      (stage.media==="部分失敗，需要補傳"?"media":(/⚠️/.test(lineResult.message)?"line":"done"));
+      (stage.media==="部分失敗，需要補傳"?"media":(/⚠️/.test(lineResult.message)?"line":(relaySelection.lineMode==="relay-v2"?"queued":"done")));
     renderReportReceiptV39_(receiptKind,mediaReady);
     try{
       localStorage.setItem("repairSubmitDiagnosticsV1",JSON.stringify({
@@ -2964,13 +2965,13 @@ el("retryReportMediaBtn").onclick=async()=>{
     const saved=pending.receipts||await window.repairDrive.uploadFiles(pending.files,pending.orderNo,"報修照片",(i,total)=>{
       // Retry remains active, without displaying per-file progress.
     },pending.photoEpoch,pending.mediaLayout,!!pending.relayEventId);
-    if(pending.relayEventId){pending.receipts=saved;const rec=recoveryV1.load(pending.orderNo,pending.photoEpoch);if(rec)recoveryV1.complete(rec,saved);await relayCommit_(pending.orderNo,pending.photoEpoch,pending.relayEventId,saved,pending.createRequestId);if(rec)recoveryV1.clear(rec);pending.lineMsg="｜LINE 已排入整批派送（待確認）";}
+    if(pending.relayEventId){pending.receipts=saved;const rec=recoveryV1.load(pending.orderNo,pending.photoEpoch);if(rec)recoveryV1.complete(rec,saved);await relayCommit_(pending.orderNo,pending.photoEpoch,pending.relayEventId,saved,pending.createRequestId);if(rec)recoveryV1.markQueued(rec);pending.lineMsg="｜LINE 已排入整批派送（待確認）";}
     pendingReportMediaRetry=null;
     btn.hidden=true;
     el("retryReportMediaLater").hidden=true;
     info.hidden=true;
     info.style.color="#9b3e15";
-    renderReportReceiptV39_(/⚠️/.test(pending.lineMsg||"")?"line":"done",saved.length>0);
+    renderReportReceiptV39_(/⚠️/.test(pending.lineMsg||"")?"line":pending.relayEventId?"queued":"done",saved.length>0);
   }catch(error){
     info.textContent=(pending.receipts?"⚠️ 附件已保存，LINE 回執尚未確認：":"⚠️ 仍有附件未確認：")+String(error?.message||error)+"；原工單已保留。";
     info.style.color="#9b3e15";
