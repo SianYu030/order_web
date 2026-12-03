@@ -45,7 +45,7 @@ function panel(c,x,y,w,h,title,color=BLUE){
  rect(c,x,y,w,h,"#ffffff",LINE,10);txt(c,fit(c,title,w-26,23,true),x+14,y+13,23,color,true);
 }
 function tablePreview(c,section,x,y,w,h,limit,ratios,showCount=true){
- const color=section.color;panel(c,x,y,w,h,section.shortTitle+"（"+section.rows.length+" 件）",color);
+ const color=section.color;panel(c,x,y,w,h,fit(c,section.shortTitle+"（"+section.rows.length+" 件）",w-(section.rows.length>limit?155:26),23,true),color);
  if(showCount&&section.rows.length>limit)txt(c,"摘要前 "+limit+" 件",x+w-15,y+15,17,MUTED,false,"right");
  if(!section.rows.length){txt(c,"目前沒有符合條件的紀錄。",x+15,y+60,22,MUTED);return}
  const headY=y+45, inner=w-24, rowH=Math.floor((h-53-31)/limit), sizes=ratios.map(r=>r*inner);
@@ -113,7 +113,7 @@ function detailPages(m){
 }
 function detailCanvas(m,page,index,total){
  const {canvas,c}=makeCanvas(),s=page.section;header(c,m,m.title+" ｜ "+s.shortTitle,m.scope);
- txt(c,fit(c,s.note||"",W-2*M,20),M,108,20,MUTED);
+ txt(c,fit(c,s.note||"",W-2*M,18),M,103,18,MUTED);
  const inner=W-2*M-24, widths=s.ratios.map(r=>r*inner);let x=M+12,y=157;
  rect(c,M+12,119+8,inner,30,"#e5eff8");
  s.headers.forEach((v,i)=>{txt(c,fit(c,v,widths[i]-18,20,true),x+9,132,20,INK,true);x+=widths[i]});
