@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- 封邊品質檢查 Web App v3.19（現場標籤三區精準裁切與OCR減次版）：一頁到底＋LINE連線重試與明確指引＋內嵌即時相機＋Google Apps Script 隱藏RPC橋接 -->
+<!-- 封邊品質檢查 Web App v3.20（現場標籤三區精準裁切與OCR減次版）：一頁到底＋LINE連線重試與明確指引＋內嵌即時相機＋Google Apps Script 隱藏RPC橋接 -->
 <html lang="zh-TW">
 <head>
   <base target="_top">
@@ -623,6 +623,15 @@
     .rescan-btn input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:100px}
     .rescan-info{min-height:19px;margin-top:9px;font-size:14px;font-weight:700;line-height:1.5;color:#985d00}
     @media(max-width:390px){.rescan-btn{font-size:13px}}
+    .label-photo-btn{background:#107753;min-height:56px}
+    .scan-alternative{margin-top:8px;color:#1f4e78;font-size:14px}
+    .scan-alternative summary{cursor:pointer;padding:9px 4px}
+    .scan-alternative .live-scan-btn{margin-top:4px}
+    .label-value-row{display:flex;gap:8px;align-items:center}
+    .label-value-row>input{flex:1;min-width:0;width:0}
+    .label-value-row>.rescan-btn{flex:0 0 auto;min-width:82px;min-height:44px;padding:0 8px}
+    .rescan-info:empty{display:none}
+    .label-hint{margin-top:9px}
   </style>
 </head>
 
@@ -764,8 +773,19 @@
         <div class="card">
           <div class="section-title">⑤ <span data-i18n="labelPhotoRecognition">標籤拍照辨識</span></div>
 
-          <button id="liveScanBtn" type="button" class="live-scan-btn" onclick="startInlineScanner()">🎯 掃描＋AI辨識</button>
+          <label class="label-photo-btn">
+            <span data-i18n="primaryLabelPhoto">📸 拍照辨識標籤</span>
+            <input
+              id="labelCapture"
+              class="label-photo-input"
+              type="file"
+              accept="image/*"
+              capture="environment"
+              onchange="handleLabelPhoto(event)"
+            >
+          </label>
 
+          <details class="scan-alternative"><summary data-i18n="alternativeLabelScan">其他辨識方式</summary><button id="liveScanBtn" type="button" class="live-scan-btn" onclick="startInlineScanner()" data-i18n="liveLabelScan">即時掃描</button>
           <div id="inlineCameraBox" class="inline-camera-box">
             <div class="inline-video-wrap">
               <video id="inlineLiveVideo" autoplay muted playsinline></video>
@@ -777,17 +797,7 @@
             <button id="inlineStopBtn" class="inline-stop-btn" type="button" onclick="stopInlineScanner()">關閉相機</button>
           </div>
 
-          <label class="label-photo-btn">
-            <span data-i18n="takeLabelPhoto">📸 拍標籤自動辨識（備援）</span>
-            <input
-              id="labelCapture"
-              class="label-photo-input"
-              type="file"
-              accept="image/*"
-              capture="environment"
-              onchange="handleLabelPhoto(event)"
-            >
-          </label>
+          </details>
 
           <div id="labelOcrStatus" class="label-ocr-status" data-i18n="labelAutoRecognize">
             拍照後會自動辨識：工件號碼(QR Code)、單號、B碼
@@ -796,31 +806,22 @@
           <div id="qrResult" class="qr-result"></div>
 
           <div id="qrFallback" class="field hidden">
-            <label class="label" data-i18n="qrManualLabel">⚠️ QR 未辨識，請手動輸入</label>
-            <input id="workpieceQr" type="text" inputmode="numeric" autocomplete="off" placeholder="請輸入標籤上的工件號碼(QR Code)" data-i18n-placeholder="qrManualPlaceholder">
+            <label class="label" data-i18n="qrFieldLabel">工件號碼（QR Code）</label>
+            <div class="label-value-row"><input id="workpieceQr" type="text" inputmode="numeric" autocomplete="off" placeholder="請輸入標籤上的工件號碼(QR Code)" data-i18n-placeholder="qrManualPlaceholder"><label class="rescan-btn"><span data-i18n="rescanQr">重拍 QR</span><input id="rescanQrInput" type="file" accept="image/*" capture="environment" onchange="rescanOneField(event,'qr')"></label></div>
           </div>
 
           <div id="labelFields" class="label-fields hidden">
             <div class="field">
               <label class="label"><span data-i18n="orderNo">單號</span> <span id="warnLabelOrderNo" class="ocr-check hidden" data-i18n="pleaseConfirm">⚠️ 請確認</span></label>
-              <input id="labelOrderNo" type="text" inputmode="numeric" autocomplete="off" placeholder="例如 202605221446" data-i18n-placeholder="orderExample">
+              <div class="label-value-row"><input id="labelOrderNo" type="text" inputmode="numeric" autocomplete="off" placeholder="例如 202605221446" data-i18n-placeholder="orderExample"><label class="rescan-btn"><span data-i18n="rescanOrder">重拍單號</span><input id="rescanOrderInput" type="file" accept="image/*" capture="environment" onchange="rescanOneField(event,'order')"></label></div>
             </div>
 
             <div class="field">
               <label class="label"><span data-i18n="bCode">B碼</span> <span id="warnLabelBCode" class="ocr-check hidden" data-i18n="pleaseConfirm">⚠️ 請確認</span></label>
-              <input id="labelBCode" type="text" autocomplete="off" placeholder="例如 B260525007" data-i18n-placeholder="bCodeExample">
+              <div class="label-value-row"><input id="labelBCode" type="text" autocomplete="off" placeholder="例如 B260525007" data-i18n-placeholder="bCodeExample"><label class="rescan-btn"><span data-i18n="rescanB">重拍 B碼</span><input id="rescanBInput" type="file" accept="image/*" capture="environment" onchange="rescanOneField(event,'b')"></label></div>
             </div>
           </div>
-          <div class="rescan-panel">
-            <div class="rescan-title" data-i18n="rescanTitle">📸 某個號碼讀錯？只重拍該欄</div>
-            <div class="rescan-help" data-i18n="rescanHelp">QR 請近拍圖碼，單號／B碼只拍文字那一排。結果請對照標籤確認。</div>
-            <div class="rescan-grid">
-              <label class="rescan-btn"><span data-i18n="rescanQr">重拍 QR</span><input id="rescanQrInput" type="file" accept="image/*" capture="environment" onchange="rescanOneField(event,'qr')"></label>
-              <label class="rescan-btn"><span data-i18n="rescanOrder">重拍單號</span><input id="rescanOrderInput" type="file" accept="image/*" capture="environment" onchange="rescanOneField(event,'order')"></label>
-              <label class="rescan-btn"><span data-i18n="rescanB">重拍 B碼</span><input id="rescanBInput" type="file" accept="image/*" capture="environment" onchange="rescanOneField(event,'b')"></label>
-            </div>
-            <div id="rescanInfo" class="rescan-info" aria-live="polite"></div>
-          </div>
+          <div id="rescanInfo" class="rescan-info" aria-live="polite"></div>
           <div id="ocrReviewActions" class="ocr-review-actions hidden" role="group" aria-labelledby="ocrReviewExplainer">
             <div id="ocrReviewExplainer" class="ocr-review-explainer" data-i18n="ocrReviewExplanation">尚有號碼無法交叉確認，請對照實際標籤後核對。</div>
             <button id="ocrReviewConfirmBtn" type="button" class="ocr-review-confirm-btn" onclick="confirmOcrFields_()" data-i18n="ocrReviewConfirm">✓ 核對無誤</button>
@@ -1043,6 +1044,7 @@ let LAST_HISTORY_RESULT = null;
 const I18N = {
   zh: {
     appTitle:'系統櫃廠－封邊品質檢查', systemLoading:'系統載入中…', systemPrefix:'系統櫃廠 櫥櫃課｜', back:'返回', home:'首頁',
+    primaryLabelPhoto:'📸 拍照辨識標籤',alternativeLabelScan:'其他辨識方式',liveLabelScan:'即時掃描',qrFieldLabel:'工件號碼（QR Code）',qrTextReview:'QR 圖碼未解出，請核對文字號碼',
     selectFactory:'選擇廠別', historySearch:'🔎 歷史追溯查詢', historyPlaceholder:'輸入單號、B碼或工件QR', search:'查詢',
     historyNote:'可跨 E3 / E4 / W8 查詢完整相符的單號、B碼或工件號碼(QR Code)。', machine:'機台', selectMachine:'請選擇機台',
     leadInspector:'主手', localLead:'本廠主手', localAssistant:'本廠副手', selectLocalLead:'請選擇本廠主手（可不選）', selectLocalAssistant:'請選擇本廠副手（可不選）', roleRequired:'本廠或支援人員，擇一必填', selectLead:'請選擇主手', assistantInspector:'副手', selectAssistant:'請選擇副手', supportE3:'E3支援人員（可選）', supportE4:'E4支援人員（可選）', supportW8:'W8支援人員（可選）', noSupport:'無支援', todayMachineStatus:'今日機台狀態',
@@ -1080,6 +1082,7 @@ const I18N = {
     normalInspection:'✅ ตรวจสอบได้ตามปกติ', todayStopped:'หยุดเครื่องวันนี้', todayStoppedButton:'⏸ หยุดเครื่องวันนี้', resumeStop:'▶ ยกเลิกการหยุดเครื่อง', inspectionTime:'ช่วงเวลาตรวจสอบ',
     adhesionStatus:'สถานะการยึดติด', appearance:'ลักษณะภายนอก', pass:'ผ่าน', fail:'ไม่ผ่าน', adhesionBasis:'เกณฑ์ตรวจ: ห้ามมีขอบยกหรือช่องว่าง', appearanceBasis:'เกณฑ์ตรวจ: ห้ามมีคราบหรือความเสียหาย',
     labelPhotoRecognition:'ถ่ายรูปฉลากเพื่ออ่านข้อมูล', takeLabelPhoto:'📸 ถ่ายฉลากเพื่ออ่านอัตโนมัติ', labelAutoRecognize:'หลังถ่ายรูป ระบบจะอ่าน: หมายเลขชิ้นงาน (QR Code), เลขที่ใบงาน, รหัส B',
+    primaryLabelPhoto:'📸 ถ่ายภาพฉลาก',alternativeLabelScan:'วิธีอื่น',liveLabelScan:'สแกนสด',qrFieldLabel:'หมายเลขชิ้นงาน (QR Code)',qrTextReview:'กรุณาตรวจสอบหมายเลข QR ด้วยตนเอง',
     qrManualLabel:'⚠️ อ่าน QR ไม่ได้ กรุณากรอกเอง', qrManualPlaceholder:'กรอกหมายเลขชิ้นงาน (QR Code) บนฉลาก', orderNo:'เลขที่ใบงาน', bCode:'รหัส B', pleaseConfirm:'⚠️ กรุณาตรวจสอบ',
     ocrReviewExplanation:'ยังมีหมายเลขที่ตรวจซ้ำไม่ได้ กรุณาตรวจสอบกับฉลากจริง',
     rescanBusy:'กำลังอ่านฉลากทั้งใบ กรุณารอให้เสร็จก่อนถ่ายใหม่',
@@ -1111,6 +1114,7 @@ const I18N = {
     normalInspection:'✅ Kiểm tra bình thường', todayStopped:'Dừng máy hôm nay', todayStoppedButton:'⏸ Dừng máy hôm nay', resumeStop:'▶ Hủy dừng máy', inspectionTime:'Khung giờ kiểm tra',
     adhesionStatus:'Tình trạng bám dính', appearance:'Ngoại quan', pass:'Đạt', fail:'Không đạt', adhesionBasis:'Tiêu chuẩn: không được bong mép hoặc có khe hở', appearanceBasis:'Tiêu chuẩn: không được bẩn hoặc hư hỏng',
     labelPhotoRecognition:'Chụp nhãn để nhận dạng', takeLabelPhoto:'📸 Chụp nhãn để nhận dạng tự động', labelAutoRecognize:'Sau khi chụp, hệ thống sẽ đọc: mã chi tiết (QR Code), số đơn, mã B',
+    primaryLabelPhoto:'📸 Chụp nhãn để nhận dạng',alternativeLabelScan:'Cách khác',liveLabelScan:'Quét trực tiếp',qrFieldLabel:'Mã chi tiết (QR Code)',qrTextReview:'Vui lòng đối chiếu mã QR bằng mắt',
     qrManualLabel:'⚠️ Không đọc được QR, vui lòng nhập tay', qrManualPlaceholder:'Nhập mã chi tiết (QR Code) trên nhãn', orderNo:'Số đơn', bCode:'Mã B', pleaseConfirm:'⚠️ Vui lòng kiểm tra',
     ocrReviewExplanation:'Có mã chưa được đối chiếu đủ. Hãy kiểm tra nhãn thật.',
     rescanBusy:'Đang đọc nhãn, hãy chờ xong trước khi chụp lại.',
@@ -2239,6 +2243,7 @@ function ocrNeedsHumanReview_(value,diagnostics) {
   // 低票數另以標籤整排上沿OCR交叉複核。不同裁切一致可通過，衝突則保留黃色。
   if(!/^20\d{10}$/.test(String(value||'')) || !diagnostics ||
      diagnostics.independentConflict || diagnostics.conflict)return true;
+  if((diagnostics.candidates||[]).length>1)return true;
   if(diagnostics.independentAgree)return false;
   return Number(diagnostics.votes||0)<2 || Number(diagnostics.agreement||0)<0.6;
 }
@@ -2385,10 +2390,18 @@ async function handleLabelPhoto(event) {
 
   const file = input.files && input.files[0];
   if (!file) return;
+  if(input.id==='labelCapture'){
+    if(INLINE_SCAN_BUSY){input.value='';showToast(t('rescanBusy'),'warning');return;}
+    INLINE_SCAN_SESSION++;
+    await stopInlineScanner(true);
+  }
 
   const status = document.getElementById('labelOcrStatus');
   const qrResult = document.getElementById('qrResult');
-
+  for(const id of ['workpieceQr','labelOrderNo','labelBCode'])document.getElementById(id).value='';
+  selected.workpieceQr=selected.labelOrderNo=selected.labelBCode='';
+  document.getElementById('rescanInfo').textContent='';
+  updateSummary();
   clearOcrWarnings();
   showQrFallback(false);
   qrResult.textContent = '';
@@ -2416,6 +2429,9 @@ async function handleLabelPhoto(event) {
     }
     if(!normalized)normalized=makeFullImageFallback(image);
 
+    const fullQr=await robustQrHitFromImage_(image).catch(()=>null);
+    const fullQrValue=extractQrNumber(fullQr&&fullQr.data);
+    const verifiedFullQr=/^\d{8}$/.test(fullQrValue)?fullQrValue:'';
     const worker = await getFastLabelOcrWorker(function(percent) {
       const pct = Math.max(0, Math.min(100, Math.round(percent || 0)));
       if (pct > 0) {
@@ -2427,8 +2443,8 @@ async function handleLabelPhoto(event) {
     let data = await readFastLabelFields(
       worker,
       normalized.canvas,
-      normalized.anchor === 'QR' ? normalized.qr : '',
-      normalized.anchor === 'QR' ? 'QR' : ''
+      verifiedFullQr || (normalized.anchor === 'QR' ? normalized.qr : ''),
+      (verifiedFullQr || normalized.anchor === 'QR') ? 'QR' : ''
     );
 
     // 有完整碼但證據不足也啟動獨立上緣OCR。之前只在缺欄時啟動，
@@ -2486,13 +2502,14 @@ async function handleLabelPhoto(event) {
       bCode:ocrBNeedsHumanReview_(data.bCode,data.bDiagnostics)
     };
 
+    if(data.qrSource==='TEXT'){warnings.orderNo=true;warnings.bCode=true;}
     applyOcrWarnings(warnings);
 
-    if (data.qrCode) {
+    if (/^\d{8}$/.test(data.qrCode||'')) {
       document.getElementById('workpieceQr').value = data.qrCode;
       selected.workpieceQr = data.qrCode;
-      qrResult.className = 'qr-result qr-success';
-      qrResult.textContent = t('qrRecognized') + data.qrCode;
+      qrResult.className = data.qrSource==='TEXT'?'qr-result qr-warning':'qr-result qr-success';
+      qrResult.textContent = (data.qrSource==='TEXT'?t('qrTextReview')+'：':t('qrRecognized')) + data.qrCode;
       showQrFallback(false);
     } else {
       document.getElementById('workpieceQr').value = '';
@@ -2552,8 +2569,9 @@ async function handleLabelPhoto(event) {
     console.error('Fast label OCR failed:', error);
     status.textContent = t('textRecognitionFailed');
     document.getElementById('labelFields').classList.remove('hidden');
-    showQrFallback(!getCurrentWorkpieceQr());
+    showQrFallback(true);
     showToast(t('textRecognitionFailedToast'),'warning');
+    applyOcrWarnings({orderNo:true,bCode:true});
     updateSummary();
   }
   finally {
@@ -3922,7 +3940,7 @@ async function readFastLabelFields(
     const roi=cropFastLabel_(labelCanvas,...spec.slice(0,6));
     orderReads.push(await fastOcr_(worker,roi,'0123456789',spec[6]));
     const trial=chooseFastOrderCandidate_(orderReads);
-    if(trial.code&&trial.votes>=2&&trial.agreement>=0.75)break;
+    if(trial.code&&trial.votes>=2&&trial.agreement===1)break;
   }
   let orderPick=chooseFastOrderCandidate_(orderReads);
 
@@ -3948,7 +3966,7 @@ async function readFastLabelFields(
     bReads.push(await fastOcr_(worker,roi,'B0123456789',spec[6]));
     bPick=chooseFastBCodeCandidate_(bReads);
     bCheck=reconcileBReads_(bPick,bReads);
-    if(bCheck.code&&bCheck.agree)break;
+    if(bCheck.code&&bCheck.agree&&!bCheck.weakBPrefixSupport)break;
     // 有兩組互相衝突的完整B碼時，不再繼續拼湊結果。
     if(bCheck.conflict)break;
   }
@@ -3989,7 +4007,7 @@ async function readFastLabelFields(
       for(const hit of seen)counts[hit.code]=(counts[hit.code]||0)+1;
       const ranked=Object.keys(counts).sort((a,b)=>counts[b]-counts[a]);
       // 全部候選衝突且沒有多數一致時不猜測8碼，交給現場核對。
-      if(ranked.length===1 || counts[ranked[0]]>counts[ranked[1]]){
+      if(ranked.length===1 && counts[ranked[0]]>=2){
         qrCode=ranked[0];
         qrSource='TEXT';
       }
@@ -4092,7 +4110,7 @@ async function readFastLabelFields(
       votes:bPick.votes || 0,
       agreement:bPick.agreement || 0,
       candidates:bPick.candidates || [],
-      independentAgree:bCheck.agree,
+      independentAgree:bCheck.agree&&!bCheck.weakBPrefixSupport,
       conflict:bCheck.conflict,
       focusedCode:bCheck.focused,
       wideCode:bCheck.wide,
@@ -4256,9 +4274,9 @@ function extractQrNumber(raw) {
 function showQrFallback(show) {
   const box = document.getElementById('qrFallback');
   if (!box) return;
-  box.classList.toggle('hidden', !show);
+  box.classList.toggle('hidden', !show && !getCurrentWorkpieceQr());
 
-  if (show) {
+  if (show && !getCurrentWorkpieceQr()) {
     const input = document.getElementById('workpieceQr');
     if (input) {
       setTimeout(function() {
