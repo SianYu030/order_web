@@ -59,6 +59,9 @@ button{cursor:pointer}
 .levelbtn.sel[data-v="一般"]{border-color:#4ca06f;background:#edf9f2;color:#14703d}
 .levelbtn.sel[data-v="緊急"]{border-color:#e1a13a;background:#fff7e9;color:#a96300}
 .levelbtn.sel[data-v="停線"]{border-color:#d84a4a;background:#fff0f0;color:#b51f1f}
+#statusCard .levelbtn:disabled{opacity:1;background:#edf0f3;color:#8894a2;border-color:#d5dde6;box-shadow:none;cursor:not-allowed}
+#statusCard .levelbtn:disabled .priority-dot{background:#aeb8c4}
+#statusCard .levelbtn:disabled:hover{transform:none}
 textarea{width:100%;min-height:104px;resize:vertical;border:1.5px solid var(--line);border-radius:14px;padding:13px 14px;background:#fbfcfe;outline:none;line-height:1.5}
 .voice-row{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:9px;margin-bottom:10px;width:100%}
 .voice-row.single{grid-template-columns:1fr}
@@ -751,7 +754,7 @@ html:has(.video-record-controls:not([hidden])),body:has(.video-record-controls:n
       <div class="status-part">
         <div class="status-heading">
           <span class="status-label">報修緊急程度</span>
-          <span class="status-sublabel">再選擇處理優先順序</span>
+          <span class="status-sublabel" id="stopLevelHint">請先選擇設備狀態</span>
         </div>
         <div class="status-level-options">
           <button type="button" class="levelbtn" data-v="一般"><span class="priority-dot normal"></span><span>一般</span></button>
@@ -2321,6 +2324,7 @@ function renderMachines(){
   el("machineGrid").innerHTML="";
   list.forEach(m=>{
     const b=button(m,m===SPECIAL_MACHINE?"machine special":"machine",()=>{
+      if(state.machine!==m){state.stop="";state.level="";}
       state.machine=m;
       renderMachines();
       updateIssueMode();
@@ -2334,15 +2338,33 @@ function renderMachines(){
   });
 }
 el("machineSearch").addEventListener("input",renderMachines);
+// V48: equipment state and urgency are one validated pair.
+function stopLevelAllowedV48_(stop,level){
+  return stop==="是"?level==="停線":stop==="否"&&(level==="一般"||level==="緊急");
+}
+function syncStopLevelV48_(){
+  if(state.stop==="是")state.level="停線";
+  else if(!stopLevelAllowedV48_(state.stop,state.level))state.level="";
+  document.querySelectorAll(".stopbtn").forEach(b=>{
+    const selected=b.dataset.stop===state.stop;
+    b.classList.toggle("sel",selected);b.setAttribute("aria-pressed",String(selected));
+  });
+  document.querySelectorAll(".levelbtn").forEach(b=>{
+    b.disabled=!stopLevelAllowedV48_(state.stop,b.dataset.v);
+    const selected=!b.disabled&&b.dataset.v===state.level;
+    b.classList.toggle("sel",selected);b.setAttribute("aria-pressed",String(selected));
+  });
+  el("stopLevelHint").textContent=state.stop==="是"?"已停機，自動選取停線":state.stop==="否"?"可運轉，只能選一般／緊急":"請先選擇設備狀態";
+}
 document.querySelectorAll(".stopbtn").forEach(b=>b.onclick=()=>{
   state.stop=b.dataset.stop;
-  document.querySelectorAll(".stopbtn").forEach(x=>x.classList.toggle("sel",x===b));
   update();
-  scrollToNextStep_(document.querySelector("#statusCard .status-level-options"),true);
+  if(state.stop==="是")scrollToNextStep_("issueCard");
+  else scrollToNextStep_(document.querySelector("#statusCard .status-level-options"),true);
 });
 document.querySelectorAll(".levelbtn").forEach(b=>b.onclick=()=>{
+  if(!stopLevelAllowedV48_(state.stop,b.dataset.v))return;
   state.level=b.dataset.v;
-  document.querySelectorAll(".levelbtn").forEach(x=>x.classList.toggle("sel",x===b));
   update();
   scrollToNextStep_("issueCard");
 });
@@ -2400,8 +2422,9 @@ el("repairPhotoLibrary").addEventListener("change",()=>{
 });
 
 function update(){
+  syncStopLevelV48_();
   const issue=el("issue").value.trim();
-  const ready=state.dept&&state.person&&state.area&&state.machine&&state.stop&&state.level&&issue;
+  const ready=state.dept&&state.person&&state.area&&state.machine&&stopLevelAllowedV48_(state.stop,state.level)&&issue;
   el("submitBtn").disabled=!ready;
   if(ready){
     el("summaryCard").classList.remove("hidden");
@@ -2713,7 +2736,7 @@ function reportRequestDefinitelyRejected_(detail){
 }
 el("submitBtn").onclick=async()=>{
   const issue=el("issue").value.trim();
-  if(!(state.dept&&state.person&&state.machine&&state.stop&&state.level&&issue))return;
+  if(!(state.dept&&state.person&&state.machine&&stopLevelAllowedV48_(state.stop,state.level)&&issue))return;
 
   if(window.__mrRelayGateChecked!==true){alert("正在確認正式後端版本，請重新整理或稍後再送出。");return;}
   const lineReady=el("lineNotify").checked;
