@@ -95,6 +95,12 @@ textarea{width:100%;min-height:104px;resize:vertical;border:1.5px solid var(--li
 .check{width:64px;height:64px;border-radius:50%;background:#eaf8ef;color:#0b8b48;display:grid;place-items:center;font-size:34px;margin:0 auto 12px}
 .order{font-size:24px;font-weight:950;letter-spacing:.6px;margin:7px 0}
 .modal p{color:#536579;font-size:15px;line-height:1.65;white-space:pre-line;text-align:left;overflow-wrap:anywhere}
+#success #successTitle{font-size:clamp(21px,5.8vw,26px);line-height:1.35;overflow-wrap:anywhere}
+#success #orderNo{font-size:clamp(18px,5.2vw,23px);letter-spacing:.15px;overflow-wrap:anywhere}
+#success #successText{text-align:center;margin:14px 0 10px;font-size:15px;line-height:1.65}
+#success #successText[data-receipt="media"],#success #successText[data-receipt="line"]{text-align:left}
+#success .modal{max-height:calc(100dvh - 36px);overflow-y:auto}
+#success .check[hidden],#success .report-wait[hidden],#success .order[hidden],#success button[hidden]{display:none!important}
 .modal button{border:0;border-radius:14px;background:var(--navy);color:white;padding:13px 18px;font-weight:850;width:100%}
 .modal button:disabled{opacity:.55;cursor:wait}
 #success [hidden]{display:none!important}
@@ -1115,8 +1121,8 @@ html:has(.video-record-controls:not([hidden])),body:has(.video-record-controls:n
     <button id="retryReportMediaBtn" type="button" hidden style="margin-top:10px;min-height:52px;background:#0b6745;color:white">🔄 重試未完成的照片／影片（不重建工單）</button>
     <p id="retryReportMediaStatus" role="status" aria-live="polite" style="font-size:13px;color:#9b3e15" hidden></p>
     <a id="retryReportMediaLater" href="./media-retry.html" style="display:block;margin-top:8px;color:#0b5b91;font-size:14px;font-weight:bold" hidden>稍後補傳到同一筆 MR（不重建工單）</a>
-    <button id="successHomeBtn" type="button" style="margin-top:13px;min-height:48px">確定，返回首頁</button>
-    <button id="againBtn" class="success-dismiss" type="button" aria-label="關閉成功訊息並返回首頁">×</button>
+    <button id="successHomeBtn" type="button" style="margin-top:13px;min-height:48px">返回首頁</button>
+    <button id="againBtn" class="success-dismiss" type="button" aria-label="關閉報修結果並返回首頁">×</button>
   </div>
 </div>
 
@@ -2425,7 +2431,7 @@ function update(){
   syncStopLevelV48_();
   const issue=el("issue").value.trim();
   const ready=state.dept&&state.person&&state.area&&state.machine&&stopLevelAllowedV48_(state.stop,state.level)&&issue;
-  el("submitBtn").disabled=!ready;
+  el("submitBtn").disabled=reportProcessing||!ready;
   if(ready){
     el("summaryCard").classList.remove("hidden");
     el("summary").innerHTML=
@@ -2717,26 +2723,38 @@ function clearRepairPhotoSelection_(){
   el("repairPhotoCount").textContent="目前尚未選擇維修照片。";
 }
 // V39 UI only: never treat an upload or LINE scheduling error as full success.
-function renderReportReceiptV39_(kind,hasMedia=false){
-  const busy=kind==="busy",done=kind==="done";
+function renderReportReceiptV39_(kind,hasMedia=false,stage=null){
+  const busy=kind==="busy",done=kind==="done",queued=kind==="queued";
+  const order=el("orderNo"),copy=el("successText");
   el("reportWaitIcon").hidden=!busy;
-  el("reportDoneIcon").hidden=!done;
-  el("orderNo").hidden=busy;
+  // The check means the report and selected attachments are saved, not that LINE reached a phone.
+  el("reportDoneIcon").hidden=!(done||queued);
+  order.hidden=!order.textContent;
   el("successHomeBtn").hidden=busy;
   el("againBtn").hidden=busy;
   el("successHomeBtn").disabled=busy;
   el("againBtn").disabled=busy;
-  el("successTitle").textContent=busy?"報修送出中…":done?"報修完成":kind==="queued"?"工單已建立，LINE 待送達":"工單已建立";
-  el("successText").textContent=busy?"請保持此頁開啟。":done?
-    (hasMedia?"工單及附件已送出。":"工單已送出。"):
-    kind==="media"?"部分附件尚未完成，請補傳原工單。":kind==="queued"?"附件已保存，LINE 已排程但尚未確認送達。請勿重複報修；若群組未收到，請保留原工單編號。":"LINE 通知尚未完全確認，請勿重複送單。";
+  copy.dataset.receipt=kind;
+  if(busy){
+    const created=!!order.textContent;
+    const media=String(stage?.media||""),line=String(stage?.line||"");
+    const upload=hasMedia&&!/^已確認|^部分失敗/.test(media);
+    el("successTitle").textContent=!created?"正在建立工單…":upload?"正在上傳附件…":hasMedia&&/^部分失敗/.test(media)?"正在確認報修結果…":"正在確認通知…";
+    copy.textContent=!created?"正在儲存報修資料，請勿關閉頁面。":upload?(media||"工單已建立，正在準備附件。")+"\n請保持此頁開啟。":hasMedia&&/^部分失敗/.test(media)?"工單已建立，正在確認未完成的附件。":line==="未啟用"?"正在確認附件保存結果。":"工單已建立，正在確認通知排程。";
+    if(created&&line==="未啟用"&&!upload)el("successTitle").textContent="正在確認報修結果…";
+  }else{
+    el("successTitle").textContent=done||queued?"報修已送出":"工單已建立";
+    copy.textContent=done?(hasMedia?"工單與附件已保存。":"工單已保存。"):
+      queued?(hasMedia?"工單與附件已保存。\nLINE 通知處理中，無須重新報修。":"工單已保存。\nLINE 通知處理中，無須重新報修。"):
+      kind==="media"?"部分附件尚未完成，請補傳原工單。":"LINE 通知結果尚未確認，請勿重新報修。";
+  }
 }
 function reportRequestDefinitelyRejected_(detail){
   return /^工單MR20\d{8}的舊照片尚未完成 NAS 清理確認；請稍後再送出，不會跳號$/.test(String(detail||"").trim());
 }
 el("submitBtn").onclick=async()=>{
   const issue=el("issue").value.trim();
-  if(!(state.dept&&state.person&&state.machine&&stopLevelAllowedV48_(state.stop,state.level)&&issue))return;
+  if(reportProcessing||!(state.dept&&state.person&&state.machine&&stopLevelAllowedV48_(state.stop,state.level)&&issue))return;
 
   if(window.__mrRelayGateChecked!==true){alert("正在確認正式後端版本，請重新整理或稍後再送出。");return;}
   const lineReady=el("lineNotify").checked;
@@ -2752,6 +2770,11 @@ el("submitBtn").onclick=async()=>{
   btn.disabled=true;
   const requestStartAt=performance.now();
   btn.textContent="送出中…";
+  reportProcessing=true;
+  el("orderNo").textContent="";
+  ["retryReportMediaBtn","retryReportMediaStatus","retryReportMediaLater"].forEach(id=>el(id).hidden=true);
+  renderReportReceiptV39_("busy");
+  el("success").classList.remove("hidden");
 
   try{
     if(!state.requestId){
@@ -2817,8 +2840,8 @@ el("submitBtn").onclick=async()=>{
     el("retryReportMediaLater").hidden=true;
     el("retryReportMediaLater").textContent="稍後補傳到同一筆 MR（不重建工單）";
     // Simple confirmation UI. Stage details remain available in diagnostic storage.
-    renderReportReceiptV39_("busy");
-    function renderReportStages_(){ /* No visible intermediate stage counters. */ }
+    function renderReportStages_(){renderReportReceiptV39_("busy",mediaReady,stage);}
+    renderReportStages_();
     el("success").classList.remove("hidden");
     let relayReceipts=[];
     const recoveryIntent=relaySelection.lineMode==="relay-v2"&&data.lineRelayEventId&&data.mediaLayout===2?recoveryV1.begin(data.orderNo,data.photoEpoch,data.lineRelayEventId,state.requestId,reportMediaFiles,2):null;
@@ -2954,6 +2977,8 @@ el("submitBtn").onclick=async()=>{
     el("againBtn").disabled=false;
     el("success").classList.remove("hidden");
   }catch(err){
+    reportProcessing=false;
+    el("success").classList.add("hidden");
     const detail=String(err?.message||err);
     // This precise backend rejection happens before any new order row is written.
     // Only a deliberate retry of a definitely rejected request receives a fresh ID.
@@ -2966,6 +2991,7 @@ el("submitBtn").onclick=async()=>{
       alert("手機報修未完成："+detail);
     }
   }finally{
+    reportProcessing=false;
     btn.textContent=oldText;
     btn.disabled=false;
   }
