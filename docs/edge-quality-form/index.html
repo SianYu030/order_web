@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- 封邊品質檢查 Web App v3.20（現場標籤三區精準裁切與OCR減次版）：一頁到底＋LINE連線重試與明確指引＋內嵌即時相機＋Google Apps Script 隱藏RPC橋接 -->
+<!-- 封邊品質檢查 Web App v3.20.1（現場標籤三區精準裁切與OCR減次版）：一頁到底＋LINE連線重試與明確指引＋內嵌即時相機＋Google Apps Script 隱藏RPC橋接 -->
 <html lang="zh-TW">
 <head>
   <base target="_top">
@@ -2243,7 +2243,9 @@ function ocrNeedsHumanReview_(value,diagnostics) {
   // 低票數另以標籤整排上沿OCR交叉複核。不同裁切一致可通過，衝突則保留黃色。
   if(!/^20\d{10}$/.test(String(value||'')) || !diagnostics ||
      diagnostics.independentConflict || diagnostics.conflict)return true;
-  if((diagnostics.candidates||[]).length>1)return true;
+  // candidates contains one entry per OCR pass, not one entry per distinct code.
+  const distinct=new Set((diagnostics.candidates||[]).filter(Boolean));
+  if(distinct.size>1)return true;
   if(diagnostics.independentAgree)return false;
   return Number(diagnostics.votes||0)<2 || Number(diagnostics.agreement||0)<0.6;
 }
