@@ -67,22 +67,35 @@ async function uploadBatch(entries,orderNo,epoch,api,opt={}){
  function results(r,wanted){need(r?.ok===true&&Array.isArray(r.items)&&r.items.length===wanted.length&&r.items.every((v,i)=>v?.sessionId===wanted[i].sessionId),'BATCH_RESPONSE_MISMATCH');return r.items}
  const grants=results(await api('reserveBatchV2',envelope(items)),items),out=new Array(entries.length),pending=[];
  let cursor=0;const order=entries.map((_,i)=>i).sort((a,b)=>items[b].size-items[a].size||a-b);
+ const largest=order[0],earlySet=new Set(order.slice(1));
+ const pipeline=items[largest].size>=6*1024*1024&&items[largest].size>=2*items.slice().filter((_,i)=>i!==largest).reduce((n,x)=>n+x.size,0);
+ const finished=new Set(),earlyTasks=[];let earlyStarted=false;
+ async function verifyGroup(indices){
+   if(!indices.length)return;
+   const selected=indices.map(i=>items[i]);
+   try{const verified=results(await api('commitBatchV2',envelope(selected)),selected);
+     indices.forEach((i,k)=>{try{out[i]={ok:true,result:receipt(verified[k],items[i])}}catch(error){out[i]={ok:false,error}}});
+   }catch(error){indices.forEach(i=>{out[i]={ok:false,error}})}
+ }
+ function maybeVerifyEarly(){
+   if(!pipeline||earlyStarted||finished.has(largest)||![...earlySet].every(i=>finished.has(i)))return;
+   const selected=pending.filter(i=>earlySet.has(i)).sort((a,b)=>a-b);
+   if(!selected.length)return;
+   earlyStarted=true;
+   for(const i of selected)pending.splice(pending.indexOf(i),1);
+   earlyTasks.push(verifyGroup(selected));
+ }
  async function lane(){while(cursor<order.length){const i=order[cursor++],e=entries[i],x=items[i],g=grants[i];try{
    if(g.ok!==true){const err=Error(g.error||'BATCH_RESERVE_UNCONFIRMED');err.code=g.error;throw err}
    need(matches(g,x),'BATCH_GRANT_IDENTITY');
    if(g.uploadState==='verified'){out[i]={ok:true,result:receipt(g,x)};continue}
    const r=await upload(e.file,{sessionId:x.sessionId,orderNo,epoch},api,{...opt,hash:x.sha256,grant:g,deferCommit:true,progress:(n,t)=>opt.progress?.(i,n,t)});
    if(r.pendingVerification===true)pending.push(i);else out[i]={ok:true,result:receipt(r,x)};
- }catch(error){out[i]={ok:false,error}}}}
+ }catch(error){out[i]={ok:false,error}}finally{finished.add(i);maybeVerifyEarly()}}}
  await Promise.all(Array.from({length:Math.min(3,entries.length)},lane));
  pending.sort((a,b)=>a-b);
- if(pending.length){
-  const selected=pending.map(i=>items[i]);
-  try{const verified=results(await api('commitBatchV2',envelope(selected)),selected);
-   pending.forEach((i,k)=>{try{out[i]={ok:true,result:receipt(verified[k],items[i])}}catch(error){out[i]={ok:false,error}}});
-  }catch(error){pending.forEach(i=>{out[i]={ok:false,error}})}
- }
+ await Promise.all([...earlyTasks,verifyGroup(pending)]);
  return out;
 }
-root.repairFastIntakeV1=Object.freeze({upload,uploadBatch,warmHashes,version:'batch-v2-create-with-upload-20261129'});
+root.repairFastIntakeV1=Object.freeze({upload,uploadBatch,warmHashes,version:'batch-v2-pipelined-verify-20261205-v53'});
 })(globalThis);
