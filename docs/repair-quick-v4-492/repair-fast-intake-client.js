@@ -68,7 +68,7 @@ async function uploadBatch(entries,orderNo,epoch,api,opt={}){
  const grants=results(await api('reserveBatchV2',envelope(items)),items),out=new Array(entries.length),pending=[];
  let cursor=0;const order=entries.map((_,i)=>i).sort((a,b)=>items[b].size-items[a].size||a-b);
  const largest=order[0],earlySet=new Set(order.slice(1));
- const pipeline=items[largest].size>=6*1024*1024&&items[largest].size>=2*items.slice().filter((_,i)=>i!==largest).reduce((n,x)=>n+x.size,0);
+ const pipeline=items[largest].size>=24*1024*1024&&items[largest].size>=2*items.slice().filter((_,i)=>i!==largest).reduce((n,x)=>n+x.size,0);
  const finished=new Set(),earlyTasks=[];let earlyStarted=false;
  async function verifyGroup(indices){
    if(!indices.length)return;
