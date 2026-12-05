@@ -139,7 +139,7 @@
   }
   async function fetchFastHealth_(){
     const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),3500);
-    try{const r=await fetch(FAST_API+'?op=health',{cache:'no-store',credentials:'omit',signal:ctl.signal});const j=await r.json();return {ready:r.ok&&j.ok===true&&j.acceptNew===true&&j.lineReady===true&&j.archiveReady===true&&j.capacitySlots===256&&j.capacityBytes===681574400&&j.capacityTests===4,batch:j.batchV2===true,draft:j.draftV55===true};}
+    try{const r=await fetch(FAST_API+'?op=health',{cache:'no-store',credentials:'omit',signal:ctl.signal});const j=await r.json();return {ready:r.ok&&j.ok===true&&j.acceptNew===true&&j.lineReady===true&&j.archiveReady===true&&j.capacitySlots===256&&j.capacityBytes===681574400&&j.capacityTests===4,batch:j.batchV2===true,draft:j.draftV55===true,archiveOnly:j.archiveOnlyV55===true};}
     catch(_){return {ready:false,batch:false};}finally{clearTimeout(timer);}
   }
   const FAST_API='https://ppjbjenlzbpatzoabzxr.supabase.co/functions/v1/repair-fast-intake-v1';
@@ -727,7 +727,9 @@
     uploading=true;
     try{
       let access=await preflight();
-      if(allowFast)access=await refreshFastHealth_(access);
+      if(allowFast||originalKind==='維修照片')access=await refreshFastHealth_(access);
+      // Archive-only is allowed only when the verified cloud advertises it.
+      const useFast=allowFast||(originalKind==='維修照片'&&fastHealthSnapshot?.archiveOnly===true);
       if(!qaMode&&!access.productionAllowed)
         throw new Error('公開附件接收器沒有確認上傳權限');
       const list=[...(selected||[])],results=[],failures=[];
@@ -737,12 +739,12 @@
       const width=(!qaMode&&mediaLayout===2)?2:1;
       let completed=0;
       if(list.length&&onProgress)onProgress(1,list.length);
-      const batched=await uploadFreshBatch_(list,orderNo,originalKind,photoEpoch,onProgress,access,allowFast,mediaLayout);
+      const batched=await uploadFreshBatch_(list,orderNo,originalKind,photoEpoch,onProgress,access,useFast,mediaLayout);
       const outcomes=batched||await uploadOrderedPairs_(list,async(f,i)=>{
         const kind=suffix(f,originalKind);
         const result=await uploadOne(f,orderNo,kind,(done,total)=>{
           // Do not expose file names, counters or transport progress in the submit UI.
-        },photoEpoch,mediaLayout,negotiatedChunk_(access),withStart,allowFast&&access.fastIntakeReady===true&&window.__mrRelayV2Ready===true,keys[i]);
+        },photoEpoch,mediaLayout,negotiatedChunk_(access),withStart,useFast&&access.fastIntakeReady===true&&window.__mrRelayV2Ready===true,keys[i]);
         completed++;
         if(onProgress)onProgress(Math.min(completed+1,list.length),list.length);
         return result;
