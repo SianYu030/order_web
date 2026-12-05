@@ -2252,6 +2252,7 @@ el("saveRepairBtn").onclick=async()=>{
     // 維修處理僅儲存及歸檔，不發送 LINE；報修通知流程獨立保留。
     const relay={lineMode:"",lineNotify:"0",linePhotoCount:"0",lineVideoCount:"0"};
     const relayEventId="";
+    window.repairDraftV55?.prepare(relayMedia);
     // 先保留維修紀錄，附件上傳失敗於下方另外警示，不阻擋工單儲存。
     let readback=Promise.resolve(false);
     if(SYNC_API_URL && savedOrder?._live){
@@ -2446,7 +2447,7 @@ function addPhotoSelection_(inputId,target,previewId,countId,label){
   if(label==="報修照片"||label==="維修照片"){
     try{window.repairFastIntakeV1?.warmHashes?.(added);void window.repairDrive?.prepareUpload?.();}catch(_){}
   }
-  if(label==="報修照片"&&el("lineNotify").checked)window.repairDraftV55?.prepare(added);
+  if((label==="報修照片"&&el("lineNotify").checked)||label==="維修照片")window.repairDraftV55?.prepare(added);
   renderAccumulatedPhotos_(target,previewId,countId,label);
   input.value="";
   return target;
@@ -2732,6 +2733,7 @@ async function relayRepairMedia_(order,photos,media,eventId){
   el("retryRepairRelayBtn").hidden=false;
   let receipts=pending.receipts||[];
   if(media.length&&!pending.receipts){
+    window.repairDraftV55?.prepare(media);
     if(!window.repairDrive?.enabled)throw Error("附件接收器未就緒");
     receipts=await window.repairDrive.uploadFiles(media,order.no,"維修照片",(i,total)=>{
       el("saveRepairMsg").textContent="正在儲存維修資料…";
@@ -2753,6 +2755,7 @@ el("retryRepairRelayBtn").onclick=async()=>{
  finally{btn.disabled=false;}
 };
 function clearRepairPhotoSelection_(){
+  window.repairDraftV55?.cancel(repairPhotoFiles);
   repairPhotoFiles=[];
   el("repairPhoto").value="";
   el("repairPhotoLibrary").value="";
@@ -3119,7 +3122,7 @@ function el(id){return document.getElementById(id);}
 function mb(n){return (n/(1024*1024)).toFixed(1)+" MB";}
 function accepted(file){return /\.(mov|mp4|m4v|3gp|webm|mkv)$/i.test(file.name||"")||/^video\//i.test(file.type||"");}
 function clearVideo(state){
-  if(state.prefix==="report"&&state.file)window.repairDraftV55?.cancel([state.file]);
+  if(state.file)window.repairDraftV55?.cancel([state.file]);
   state.file=null;state.videoInfo="";
   if(state.url){URL.revokeObjectURL(state.url);state.url=null;}
   el(state.prefix+"VideoFile").value="";
@@ -3147,7 +3150,7 @@ function select(state,file,poster,verified){
   if((state.prefix==="report"||state.prefix==="repair")&&!previewOnly){
     try{window.repairFastIntakeV1?.warmHashes?.([file]);void window.repairDrive?.prepareUpload?.();}catch(_){}
   }
-  if(state.prefix==="report"&&!previewOnly&&el("lineNotify").checked)window.repairDraftV55?.prepare([file]);
+  if(!previewOnly&&((state.prefix==="report"&&el("lineNotify").checked)||state.prefix==="repair"))window.repairDraftV55?.prepare([file]);
   el(state.prefix+"VideoSelected").hidden=false;
   function renderInfo(){if(state.file!==file)return;el(state.prefix+"VideoDetails").textContent="已選取："+file.name+"（"+mb(file.size)+"）"+(state.videoInfo?"｜"+state.videoInfo:"")+(window.repairDrive?.enabled?"｜送出後自動上傳 Google Drive":(previewOnly?"｜測試預覽，不會上傳":"｜等待 Google Drive 接收器確認"));}
   const reuse=!!(verified&&verified.file===file&&verified.video&&typeof verified.url==="string"&&verified.url.startsWith("blob:")&&verified.width>0&&verified.height>0);
