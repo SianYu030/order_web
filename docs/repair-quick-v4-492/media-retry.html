@@ -60,8 +60,8 @@ ul{padding-left:20px;line-height:1.8;margin:6px 0}
 </ul>
 </section>
 </main>
-<script src="./repair-fast-intake-client.js?v=20261129-tus-create-data-v1" defer></script>
-<script src="./repair-direct-upload.js?v=20261130-health-coalesce-v22" defer></script>
+<script src="./repair-fast-intake-client.js?v=20261206-v56" defer></script>
+<script src="./repair-direct-upload.js?v=20261206-v57" defer></script>
 <script>
 (()=>{
   "use strict";
@@ -83,11 +83,11 @@ const recoveryV1=(()=>{
  function complete(x,rs){if(!validReceipts(x,rs))throw Error("整批附件回執不一致，停止 LINE 派送");x.receipts=rs.map(r=>({sessionId:r.sessionId,orderEpoch:r.orderEpoch,mediaLayout:r.mediaLayout,md5:r.md5}));return save(x);}
  function markQueued(x){if(!validReceipts(x,x.receipts))return false;x.queuedAt=Date.now();return save(x);}
  function clear(x){try{localStorage.removeItem(key(x.no,x.epoch));}catch{}}
- return {begin,load,complete,markQueued,clear,sameFiles,validReceipts};
+ return {begin,load,save,complete,markQueued,clear,sameFiles,validReceipts};
 })();
   const intent=recoveryV1.load(supplied,epoch);
   if(/^MR20\d{8}$/.test(supplied)){mr.value=supplied;mr.readOnly=true;}
-  if(intent?.queuedAt){status.textContent="原工單已排程 LINE，但尚未確認送達。請勿重複送單或補傳；請管理員核對原通知事件。";button.textContent="等待 LINE 送達確認";button.disabled=true;}else if(intent){status.textContent=intent.receipts?"原工單附件已保存，直接按下按鈕確認原 LINE 通知，不必重選附件。":"請依原順序選回全部原始附件（含已保存的檔案），以原工作階段核對及補傳；勿另外重建工單。";button.textContent="恢復原工單整批附件與 LINE";}
+  if(intent?.handoffState){status.textContent="原工單通知已交接或回執待確認。按下按鈕查詢原事件，不會重建工單或重送 LINE。";button.textContent="確認原通知交接";}else if(intent?.queuedAt){status.textContent="原工單已排程 LINE，但尚未確認送達。請勿重複送單或補傳；請管理員核對原通知事件。";button.textContent="等待 LINE 送達確認";button.disabled=true;}else if(intent){status.textContent=intent.receipts?"原工單附件已保存，直接按下按鈕確認原 LINE 通知，不必重選附件。":"請依原順序選回全部原始附件（含已保存的檔案），以原工作階段核對及補傳；勿另外重建工單。";button.textContent="恢復原工單整批附件與 LINE";}
   const SYNC_API_URL="https://script.google.com/macros/s/AKfycbwo0-nCm0hVVBhAgAIkBK5RGzpl8K1aGhbbBDCN_JAkXqZY82AenX9L7o702LLmnMYx/exec";
   const EXPECTED_SPREADSHEET_ID="13qpQWg3tKOXd1BC0XPsK7DsIxG1sBaVI6-yRpERIRMQ";
   const EXPECTED_BACKEND_VERSION="V9-deletefix-20261005";
@@ -145,6 +145,7 @@ const recoveryV1=(()=>{
   }
   document.getElementById("recoverForm").addEventListener("submit",async event=>{
     event.preventDefault();
+    if(intent?.handoffState){button.disabled=true;try{const b=window.repairHandoffV57;if(!b)throw Error("通知查詢服務尚未就緒");const r=await b.accept({orderNo:intent.no,epoch:intent.epoch,eventId:intent.eventId,createRequestId:intent.createRequestId,sessionIds:(intent.receipts||[]).map(x=>x.sessionId)});if(r?.accepted!==true||r.eventId!==intent.eventId||r.orderNo!==intent.no)throw Error("通知回執未確認");intent.handoffState=r.state;recoveryV1.save?.(intent);update(r.state==='attention'?"通知需要管理員確認，原工單及附件已保存。":r.queued?"原通知已排程，尚待實際送達。":"後端已接管原通知，無須重新送單。",r.state==='attention'?"bad":"ok");}catch(e){update("原通知狀態尚未確認，請勿重複報修："+e.message,"bad");}finally{button.disabled=false;}return;}
     if(intent?.queuedAt){update("原通知已排程，請管理員確認發送結果；不會重複提交。","bad");return;}
     const no=mr.value.trim().toUpperCase();
     const list=[...photos.files,...video.files,...videoCapture.files];
