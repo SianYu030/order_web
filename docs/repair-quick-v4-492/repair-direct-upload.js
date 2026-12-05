@@ -139,7 +139,7 @@
   }
   async function fetchFastHealth_(){
     const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),3500);
-    try{const r=await fetch(FAST_API+'?op=health',{cache:'no-store',credentials:'omit',signal:ctl.signal});const j=await r.json();return {ready:r.ok&&j.ok===true&&j.acceptNew===true&&j.lineReady===true&&j.archiveReady===true&&j.capacitySlots===256&&j.capacityBytes===681574400&&j.capacityTests===4,batch:j.batchV2===true,draft:j.draftV55===true,videoDraft:j.draftVideoV56===true,archiveOnly:j.archiveOnlyV55===true};}
+    try{const r=await fetch(FAST_API+'?op=health',{cache:'no-store',credentials:'omit',signal:ctl.signal});const j=await r.json();return {ready:r.ok&&j.ok===true&&j.acceptNew===true&&j.lineReady===true&&j.archiveReady===true&&j.capacitySlots===256&&j.capacityBytes===681574400&&j.capacityTests===4,batch:j.batchV2===true,draft:j.draftV55===true,videoDraft:j.draftVideoV56===true,handoff:j.relayHandoffV57===true,archiveOnly:j.archiveOnlyV55===true};}
     catch(_){return {ready:false,batch:false};}finally{clearTimeout(timer);}
   }
   const FAST_API='https://ppjbjenlzbpatzoabzxr.supabase.co/functions/v1/repair-fast-intake-v1';
@@ -149,6 +149,12 @@
     if(!res.ok||out.ok!==true){const e=new Error('雲端直傳未確認：'+String(out.error||'HTTP_'+res.status));e.code=out.error;e.status=res.status;throw e;}
     return out;
   }
+
+  window.repairHandoffV57=Object.freeze({
+    available:async()=>{const h=await fastNewReady_();return publicGuest&&h.handoff===true;},
+    accept:async(b)=>fastApi_('relayAcceptV57',b),
+    status:async(eventId)=>fastApi_('relayStatusV57',{eventId})
+  });
 
   // V55: optional private pre-upload of immutable files. A failed draft
   // never blocks the audited normal upload or causes a false success.
