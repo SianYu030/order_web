@@ -139,12 +139,12 @@
   }
   async function fetchFastHealth_(){
     const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),3500);
-    try{const r=await fetch(FAST_API+'?op=health',{cache:'no-store',credentials:'omit',signal:ctl.signal});const j=await r.json();return {ready:r.ok&&j.ok===true&&j.acceptNew===true&&j.lineReady===true&&j.archiveReady===true&&j.capacitySlots===256&&j.capacityBytes===681574400&&j.capacityTests===4,batch:j.batchV2===true,draft:j.draftV55===true,archiveOnly:j.archiveOnlyV55===true};}
+    try{const r=await fetch(FAST_API+'?op=health',{cache:'no-store',credentials:'omit',signal:ctl.signal});const j=await r.json();return {ready:r.ok&&j.ok===true&&j.acceptNew===true&&j.lineReady===true&&j.archiveReady===true&&j.capacitySlots===256&&j.capacityBytes===681574400&&j.capacityTests===4,batch:j.batchV2===true,draft:j.draftV55===true,videoDraft:j.draftVideoV56===true,archiveOnly:j.archiveOnlyV55===true};}
     catch(_){return {ready:false,batch:false};}finally{clearTimeout(timer);}
   }
   const FAST_API='https://ppjbjenlzbpatzoabzxr.supabase.co/functions/v1/repair-fast-intake-v1';
   async function fastApi_(op,data){
-    const res=await fetch(FAST_API+'?op='+op,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...data,guestSecret}),credentials:'omit',cache:'no-store',redirect:'error'});
+    const res=await (window.repairFastIntakeV1?.timedFetch||((f,u,o)=>f(u,o)))(fetch,FAST_API+'?op='+op,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...data,guestSecret}),credentials:'omit',cache:'no-store',redirect:'error'},45000);
     const out=await res.json();
     if(!res.ok||out.ok!==true){const e=new Error('雲端直傳未確認：'+String(out.error||'HTTP_'+res.status));e.code=out.error;e.status=res.status;throw e;}
     return out;
@@ -153,7 +153,7 @@
   // V55: optional private pre-upload of immutable files. A failed draft
   // never blocks the audited normal upload or causes a false success.
   const draftFilesV55=new WeakMap(),draftActiveV55=new Set();
-  let draftTailV55=Promise.resolve();
+  let draftTailV55=Promise.resolve(),videoTailV56=Promise.resolve();const draftResumeV56=new Map();
   function draftMimeV55(file){
     const mime=String(file.type||'').toLowerCase().split(';')[0];
     return ['image/jpeg','image/png','image/webp','image/heic','image/heif','video/mp4','video/quicktime','video/x-m4v','video/3gpp','video/webm','video/x-matroska'].includes(mime)?mime:'';
@@ -161,24 +161,26 @@
   function prepareDraftsV55(list){
     if(!publicGuest||location.origin!=='https://sianyu030.github.io'||qs.get('video_test')==='1'||!window.repairFastIntakeV1?.hashFile)return;
     for(const file of list||[]){
-      const mime=draftMimeV55(file);if(!mime||!file.size||file.size>15*MB||draftFilesV55.has(file)||draftActiveV55.size>=13)continue;
+      const mime=draftMimeV55(file);const large=mime.startsWith('video/')&&file.size>15*MB;if(!mime||!file.size||file.size>(large?50:15)*MB||draftFilesV55.has(file)||draftActiveV55.size>=13)continue;
       const entry={id:uuid(),ready:false,controller:new AbortController()};draftFilesV55.set(file,entry);draftActiveV55.add(entry);
-      const task=draftTailV55.then(async()=>{
+      const task=(large?videoTailV56:draftTailV55).then(async()=>{
         if(entry.controller.signal.aborted)return;
-        const health=await fastNewReady_();if(!health.ready||!health.draft||entry.controller.signal.aborted)return;
+        const health=await fastNewReady_();if(!health.ready||!health.draft||(large&&!health.videoDraft)||entry.controller.signal.aborted)return;
         const digest=await window.repairFastIntakeV1.hashFile(file);
         if(entry.controller.signal.aborted)return;
+        if(large){const timeout=setTimeout(()=>entry.controller.abort(),180000);try{const v=await window.repairFastIntakeV1.uploadDraft(file,{draftId:entry.id,sha256:digest,mime},fastApi_,{signal:entry.controller.signal,resume:draftResumeV56});entry.ready=v.verified===true;}finally{clearTimeout(timeout)}return;}
         const timeout=setTimeout(()=>entry.controller.abort(),45000);
         try{
           const r=await fetch(FAST_API+'?op=draftUploadV55',{method:'POST',credentials:'omit',cache:'no-store',redirect:'error',signal:entry.controller.signal,headers:{'Content-Type':'application/octet-stream','X-MR-Draft':entry.id,'X-MR-Guest':guestSecret,'X-MR-SHA':digest,'X-MR-Mime':mime,'X-MR-Size':String(file.size)},body:file});
           const v=await r.json();entry.ready=r.ok&&v.ok===true&&v.verified===true&&v.draftId===entry.id&&v.sha256===digest&&v.size===file.size&&v.mime===mime;
         }finally{clearTimeout(timeout)}
       }).catch(()=>{}).finally(()=>draftActiveV55.delete(entry));
-      draftTailV55=task;
+      entry.promise=task;if(large)videoTailV56=task;else draftTailV55=task;
     }
   }
-  function takeDraftV55(file){
+  async function takeDraftV55(file){
     const d=draftFilesV55.get(file);if(!d)return undefined;
+    if(!d.ready&&d.promise){let timer;try{await Promise.race([d.promise,new Promise(r=>{timer=setTimeout(r,90000)})]);}finally{clearTimeout(timer)}}
     if(d.ready)return d.id;
     d.controller.abort();return undefined;
   }
