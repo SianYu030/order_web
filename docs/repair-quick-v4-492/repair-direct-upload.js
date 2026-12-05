@@ -139,7 +139,7 @@
   }
   async function fetchFastHealth_(){
     const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),3500);
-    try{const r=await fetch(FAST_API+'?op=health',{cache:'no-store',credentials:'omit',signal:ctl.signal});const j=await r.json();return {ready:r.ok&&j.ok===true&&j.acceptNew===true&&j.lineReady===true&&j.archiveReady===true&&j.capacitySlots===256&&j.capacityBytes===681574400&&j.capacityTests===4,batch:j.batchV2===true};}
+    try{const r=await fetch(FAST_API+'?op=health',{cache:'no-store',credentials:'omit',signal:ctl.signal});const j=await r.json();return {ready:r.ok&&j.ok===true&&j.acceptNew===true&&j.lineReady===true&&j.archiveReady===true&&j.capacitySlots===256&&j.capacityBytes===681574400&&j.capacityTests===4,batch:j.batchV2===true,draft:j.draftV55===true};}
     catch(_){return {ready:false,batch:false};}finally{clearTimeout(timer);}
   }
   const FAST_API='https://ppjbjenlzbpatzoabzxr.supabase.co/functions/v1/repair-fast-intake-v1';
@@ -149,6 +149,44 @@
     if(!res.ok||out.ok!==true){const e=new Error('雲端直傳未確認：'+String(out.error||'HTTP_'+res.status));e.code=out.error;e.status=res.status;throw e;}
     return out;
   }
+
+  // V55: optional private pre-upload of immutable files. A failed draft
+  // never blocks the audited normal upload or causes a false success.
+  const draftFilesV55=new WeakMap(),draftActiveV55=new Set();
+  let draftTailV55=Promise.resolve();
+  function draftMimeV55(file){
+    const mime=String(file.type||'').toLowerCase().split(';')[0];
+    return ['image/jpeg','image/png','image/webp','image/heic','image/heif','video/mp4','video/quicktime','video/x-m4v','video/3gpp','video/webm','video/x-matroska'].includes(mime)?mime:'';
+  }
+  function prepareDraftsV55(list){
+    if(!publicGuest||location.origin!=='https://sianyu030.github.io'||qs.get('video_test')==='1'||!window.repairFastIntakeV1?.hashFile)return;
+    for(const file of list||[]){
+      const mime=draftMimeV55(file);if(!mime||!file.size||file.size>15*MB||draftFilesV55.has(file)||draftActiveV55.size>=13)continue;
+      const entry={id:uuid(),ready:false,controller:new AbortController()};draftFilesV55.set(file,entry);draftActiveV55.add(entry);
+      const task=draftTailV55.then(async()=>{
+        if(entry.controller.signal.aborted)return;
+        const health=await fastNewReady_();if(!health.ready||!health.draft||entry.controller.signal.aborted)return;
+        const digest=await window.repairFastIntakeV1.hashFile(file);
+        if(entry.controller.signal.aborted)return;
+        const timeout=setTimeout(()=>entry.controller.abort(),45000);
+        try{
+          const r=await fetch(FAST_API+'?op=draftUploadV55',{method:'POST',credentials:'omit',cache:'no-store',redirect:'error',signal:entry.controller.signal,headers:{'Content-Type':'application/octet-stream','X-MR-Draft':entry.id,'X-MR-Guest':guestSecret,'X-MR-SHA':digest,'X-MR-Mime':mime,'X-MR-Size':String(file.size)},body:file});
+          const v=await r.json();entry.ready=r.ok&&v.ok===true&&v.verified===true&&v.draftId===entry.id&&v.sha256===digest&&v.size===file.size&&v.mime===mime;
+        }finally{clearTimeout(timeout)}
+      }).catch(()=>{}).finally(()=>draftActiveV55.delete(entry));
+      draftTailV55=task;
+    }
+  }
+  function takeDraftV55(file){
+    const d=draftFilesV55.get(file);if(!d)return undefined;
+    if(d.ready)return d.id;
+    d.controller.abort();return undefined;
+  }
+  function cancelDraftsV55(files){
+    for(const file of files||[]){const d=draftFilesV55.get(file);if(d&&!d.ready)d.controller.abort();}
+  }
+  window.repairDraftV55=Object.freeze({prepare:prepareDraftsV55,cancel:cancelDraftsV55});
+
   const TRANSIENT_BUSY=/附件接收忙碌|附件上傳繁忙|其他傳輸正在進行|正在處理其他分段|資料正被其他上傳使用/;
   async function retryBusy_(operation){
     const delays=[1000,2000,4000,6000];
@@ -566,7 +604,7 @@
           const out=await fastApi_(op,data);
           if(op==='reserve'||out.uploadState==='reserved'||out.uploadState==='verified')reserved=true;
           return out;
-        },{resume:fastResume,progress:onPart});
+        },{resume:fastResume,progress:onPart,draftId:takeDraftV55});
         const result={source:'fast-intake',archiveState:cloud.archiveState,category:kind,md5:cloud.md5,sessionId:session.sessionId,fileName:session.fileName,size:file.size,orderEpoch:photoEpoch,mediaLayout};
         if(identity)cacheReceipt_(file,key,result);return result;
       }catch(err){
@@ -670,7 +708,7 @@
       });
     }
     reportBatchProgress_('transport');
-    const outcomes=await window.repairFastIntakeV1.uploadBatch(entries,mr,epoch,fastApi_,{resume:fastResume,progress:(i,done,total)=>{
+    const outcomes=await window.repairFastIntakeV1.uploadBatch(entries,mr,epoch,fastApi_,{resume:fastResume,draftId:takeDraftV55,progress:(i,done,total)=>{
       if(Number.isInteger(i)&&i>=0&&i<list.length&&total===list[i].size&&done===total&&!transported.has(i)){
         transported.add(i);reportBatchProgress_('transport');
       }
