@@ -2217,8 +2217,11 @@ function repairDoneV53_(order,closed=false){
   msg.textContent="✅ "+label+"｜"+order.no;
   const toast=document.createElement("div");
   toast.setAttribute("role","status");
-  toast.style.cssText="position:fixed;z-index:10000;left:50%;top:50%;transform:translate(-50%,-50%);width:min(88vw,360px);padding:26px 16px;background:white;color:#19384b;border:1px solid #d8e4e9;border-radius:18px;box-shadow:0 10px 60px #17253655;text-align:center;font-weight:850;font-size:20px;white-space:pre-line";
-  toast.textContent="✓ "+label+"\n"+order.no;
+  toast.style.cssText="position:fixed;z-index:10000;inset:0;display:grid;place-items:center;background:#17253655";
+  const receipt=document.createElement("div");
+  receipt.style.cssText="box-sizing:border-box;width:min(88vw,360px);padding:26px 16px;background:white;color:#19384b;border:1px solid #d8e4e9;border-radius:18px;box-shadow:0 10px 60px #17253655;text-align:center;font-weight:850;font-size:20px;white-space:pre-line";
+  receipt.textContent="✓ "+label+"\n"+order.no;
+  toast.appendChild(receipt);
   document.body.appendChild(toast);
   setTimeout(()=>{toast.remove();if(repairState.order===order&&!el("repairDetailCard").classList.contains("hidden")&&!repairRelayPending_(order)&&msg.textContent==="✅ "+label+"｜"+order.no)el("repairBack").click();},1500);
 }
