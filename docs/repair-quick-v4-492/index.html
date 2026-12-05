@@ -2198,8 +2198,34 @@ el("completeRepairBtn").onclick=async()=>{
   }
 };
 
+// V53: never auto-dismiss a maintenance write until the authoritative readback matches.
+async function verifyRepairSavedV53_(orderNo,epoch,expected){
+  for(let i=0;i<3;i++){
+    const r=await jsonp_("listTestOrders",{},15000);
+    if(r?.spreadsheetId!==EXPECTED_SPREADSHEET_ID||r?.backendVersion!==EXPECTED_BACKEND_VERSION)throw Error("維修儲存回讀版本不符");
+    const found=(r.orders||[]).find(o=>o.no===orderNo&&(!epoch||o.photoEpoch===epoch));
+    if(found&&Object.keys(expected).every(k=>String(found[k]??"").trim()===String(expected[k]??"").trim()))return true;
+    if(i<2)await new Promise(resolve=>setTimeout(resolve,400));
+  }
+  throw Error("維修資料尚未取得正式回讀確認，請勿重複送出");
+}
+function repairDoneV53_(order,closed=false){
+  if(!order||repairState.order!==order)return;
+  const msg=el("saveRepairMsg");
+  msg.classList.remove("hidden");
+  const label=closed?"維修已結案":"維修紀錄已儲存";
+  msg.textContent="✅ "+label+"｜"+order.no;
+  const toast=document.createElement("div");
+  toast.setAttribute("role","status");
+  toast.style.cssText="position:fixed;z-index:10000;left:50%;top:50%;transform:translate(-50%,-50%);width:min(88vw,360px);padding:26px 16px;background:white;color:#19384b;border:1px solid #d8e4e9;border-radius:18px;box-shadow:0 10px 60px #17253655;text-align:center;font-weight:850;font-size:20px;white-space:pre-line";
+  toast.textContent="✓ "+label+"\n"+order.no;
+  document.body.appendChild(toast);
+  setTimeout(()=>{toast.remove();if(repairState.order===order&&!el("repairDetailCard").classList.contains("hidden")&&!repairRelayPending_(order)&&msg.textContent==="✅ "+label+"｜"+order.no)el("repairBack").click();},1500);
+}
 el("saveRepairBtn").onclick=async()=>{
   const s=repairState.store;if(!s)return;
+  const savedOrder=repairState.order;
+  if(window.repairVideoTestBridge?.getFile("repair")&&!window.repairDrive?.enabled){alert("影片接收器尚未就緒，請保留附件稍後再儲存。");return;}
   s.type=el("repairTypeSelect").value;
   s.classification=el("repairClassSelect").value;
   s.technician=currentRepairUser;
@@ -2224,34 +2250,41 @@ el("saveRepairBtn").onclick=async()=>{
     const relay={lineMode:"",lineNotify:"0",linePhotoCount:"0",lineVideoCount:"0"};
     const relayEventId="";
     // 先保留維修紀錄，附件上傳失敗於下方另外警示，不阻擋工單儲存。
-    if(SYNC_API_URL && repairState.order?._live){
-      el("saveRepairMsg").textContent="⏳ 正在同步至電腦…";
+    let readback=Promise.resolve(false);
+    if(SYNC_API_URL && savedOrder?._live){
+      el("saveRepairMsg").textContent="正在儲存維修資料…";
+      const expected={technician:currentRepairUser,type:s.type,classification:s.classification,content:s.content,note:s.note};
       await syncPost_({
         action:"saveRepair",
         ...relay,lineEventId:relayEventId,
-        orderNo:repairState.order.no,
-        technician:currentRepairUser,
-        repairType:s.type,
-        classification:s.classification,
-        content:s.content,
-        note:s.note
+        orderNo:savedOrder.no,
+        technician:expected.technician,
+        repairType:expected.type,
+        classification:expected.classification,
+        content:expected.content,
+        note:expected.note
       });
+      readback=verifyRepairSavedV53_(savedOrder.no,savedOrder.photoEpoch,expected);
+      readback.catch(()=>{});
     }
 
-    if(relayEnabled_()){await relayRepairMedia_(repairState.order,relayPhotos,relayMedia,relayEventId);return;}
+    if(relayEnabled_()){
+      await relayRepairMedia_(savedOrder,relayPhotos,relayMedia,relayEventId);
+      if(await readback)repairDoneV53_(savedOrder);
+      return;
+    }
     const repairPhotos=[...repairPhotoFiles];
     const repairMediaFiles=window.repairDrive?.enabled?[...repairPhotos,...window.repairDrive.videoFiles("repair")]:repairPhotos;
     if(repairMediaFiles.length && repairState.order?.no){
-      el("saveRepairMsg").textContent="⏳ 上傳維修附件 0/"+repairMediaFiles.length+"…";
-      await (window.repairDrive?.enabled ? window.repairDrive.uploadFiles : uploadPhotoFiles_)(repairMediaFiles,repairState.order.no,"維修照片",(i,total)=>{
-        el("saveRepairMsg").textContent="⏳ 上傳維修附件 "+i+"/"+total+"…";
-      },repairState.order.photoEpoch||"",repairState.order.mediaLayout===2?2:1);
+      el("saveRepairMsg").textContent="正在儲存維修資料…";
+      await (window.repairDrive?.enabled ? window.repairDrive.uploadFiles : uploadPhotoFiles_)(repairMediaFiles,savedOrder.no,"維修照片",()=>{},savedOrder.photoEpoch||"",savedOrder.mediaLayout===2?2:1);
       clearRepairPhotoSelection_();
       if(window.repairDrive?.enabled)window.repairDrive.clearVideo("repair");
       el("saveRepairMsg").textContent=window.repairDrive?.enabled?"✅ 維修資料已儲存｜附件已寫入 Google Drive，F 槽歸檔待核對":"✅ 維修資料已儲存｜📷 維修照片已排入 NAS 自動歸檔";
     }else{
-      el("saveRepairMsg").textContent=SYNC_API_URL?"✅ 已同步至電腦「機修維修單」":"✅ 測試儲存成功（未寫入正式資料）";
+      el("saveRepairMsg").textContent=SYNC_API_URL?"正在確認維修紀錄…":"✅ 測試儲存成功（未寫入正式資料）";
     }
+    if(await readback)repairDoneV53_(savedOrder);
   }catch(err){
     el("saveRepairMsg").textContent="⚠️ 維修資料可能已儲存，但照片／同步有項目失敗";
     alert("儲存處理失敗："+err.message);
@@ -2406,7 +2439,7 @@ function addPhotoSelection_(inputId,target,previewId,countId,label){
   if(!added.length)return target;
   target.push(...added);
   // Work only on immutable local bytes; no upload or order creation at selection.
-  if(label==="報修照片"){
+  if(label==="報修照片"||label==="維修照片"){
     try{window.repairFastIntakeV1?.warmHashes?.(added);void window.repairDrive?.prepareUpload?.();}catch(_){}
   }
   renderAccumulatedPhotos_(target,previewId,countId,label);
@@ -2696,7 +2729,7 @@ async function relayRepairMedia_(order,photos,media,eventId){
   if(media.length&&!pending.receipts){
     if(!window.repairDrive?.enabled)throw Error("附件接收器未就緒");
     receipts=await window.repairDrive.uploadFiles(media,order.no,"維修照片",(i,total)=>{
-      el("saveRepairMsg").textContent="⏳ 維修附件 "+i+"/"+total+"…";
+      el("saveRepairMsg").textContent="正在儲存維修資料…";
     },order.photoEpoch||"",order.mediaLayout===2?2:1,!!eventId);
   }
   pending.receipts=receipts;
@@ -2739,14 +2772,13 @@ function renderReportReceiptV39_(kind,hasMedia=false,stage=null){
     const created=!!order.textContent;
     const media=String(stage?.media||""),line=String(stage?.line||"");
     const upload=hasMedia&&!/^已確認|^部分失敗/.test(media);
-    el("successTitle").textContent=!created?"正在建立工單…":upload?"正在上傳附件…":hasMedia&&/^部分失敗/.test(media)?"正在確認報修結果…":"正在確認通知…";
-    copy.textContent=!created?"正在儲存報修資料，請勿關閉頁面。":upload?(media||"工單已建立，正在準備附件。")+"\n請保持此頁開啟。":hasMedia&&/^部分失敗/.test(media)?"工單已建立，正在確認未完成的附件。":line==="未啟用"?"正在確認附件保存結果。":"工單已建立，正在確認通知排程。";
-    if(created&&line==="未啟用"&&!upload)el("successTitle").textContent="正在確認報修結果…";
+    el("successTitle").textContent="正在送出報修…";
+    copy.textContent="請保持頁面開啟。";
   }else{
     el("successTitle").textContent=done||queued?"報修已送出":"工單已建立";
-    copy.textContent=done?(hasMedia?"工單與附件已保存。":"工單已保存。"):
-      queued?(hasMedia?"工單與附件已保存。\nLINE 通知處理中，無須重新報修。":"工單已保存。\nLINE 通知處理中，無須重新報修。"):
-      kind==="media"?"部分附件尚未完成，請補傳原工單。":"LINE 通知結果尚未確認，請勿重新報修。";
+    copy.textContent=done?"報修資料已儲存。":queued?"機修課通知已受理。":"";
+    if(kind==="media")copy.textContent="部分附件尚未完成，請補傳原工單。";
+    if(kind==="line")copy.textContent="LINE 通知結果尚未確認，請勿重新報修。";
   }
 }
 function reportRequestDefinitelyRejected_(detail){
@@ -2976,6 +3008,13 @@ el("submitBtn").onclick=async()=>{
     el("successHomeBtn").disabled=false;
     el("againBtn").disabled=false;
     el("success").classList.remove("hidden");
+    if(receiptKind==="done"||receiptKind==="queued"){
+      const completedNo=data.orderNo;
+      setTimeout(()=>{
+        if(!reportProcessing&&!pendingReportMediaRetry&&!el("success").classList.contains("hidden")&&el("orderNo").textContent===completedNo&&["done","queued"].includes(el("successText").dataset.receipt))
+          el("successHomeBtn").click();
+      },1500);
+    }
   }catch(err){
     reportProcessing=false;
     el("success").classList.add("hidden");
@@ -3097,7 +3136,7 @@ function select(state,file,poster,verified){
   state.file=file;
   // Immutable original bytes only; start digest and read-only readiness while the form is open.
   // Preview/test mode never starts attachment preparation or a write.
-  if(state.prefix==="report"&&!previewOnly){
+  if((state.prefix==="report"||state.prefix==="repair")&&!previewOnly){
     try{window.repairFastIntakeV1?.warmHashes?.([file]);void window.repairDrive?.prepareUpload?.();}catch(_){}
   }
   el(state.prefix+"VideoSelected").hidden=false;
@@ -3178,10 +3217,10 @@ document.addEventListener("click",function(ev){
 });
 })();
 </script>
-<script src="./v10_version_gate.js?v=20261202-v43-native-autofill" defer></script>
+<script src="./v10_version_gate.js?v=20261205-v53-quiet" defer></script>
 <script src="./repair-drive-bridge.js?v=20261111-v4-isolated" defer></script>
-<script src="./repair-fast-intake-client.js?v=20261129-tus-create-data-v1" defer></script>
-<script src="./repair-direct-upload.js?v=20261201-v33-real-progress" defer></script>
+<script src="./repair-fast-intake-client.js?v=20261205-v53-pipeline" defer></script>
+<script src="./repair-direct-upload.js?v=20261205-v53-quiet" defer></script>
 <script src="./maintenance-ppt.js?v=20261203-v46" defer></script>
 <script src="./maintenance-report.js?v=20261203-v46-ppt" defer></script>
 <script src="./camera-bridge-formal.js?v=20261129-portrait-v5" defer></script>
