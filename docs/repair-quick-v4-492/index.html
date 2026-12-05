@@ -2674,8 +2674,9 @@ const recoveryV1=(()=>{
  function begin(no,epoch,eventId,createRequestId,files,layout){const x={v:1,no,epoch,eventId,createRequestId,files:files.map(sign),layout,at:Date.now()};return save(x)?x:null;}
  function complete(x,rs){if(!validReceipts(x,rs))throw Error("整批附件回執不一致，停止 LINE 派送");x.receipts=rs.map(r=>({sessionId:r.sessionId,orderEpoch:r.orderEpoch,mediaLayout:r.mediaLayout,md5:r.md5}));return save(x);}
  function markQueued(x){if(!validReceipts(x,x.receipts))return false;x.queuedAt=Date.now();return save(x);}
+ function markHandoff(x,state){if(!validReceipts(x,x.receipts))return false;x.handoffState=state;return save(x);}
  function clear(x){try{localStorage.removeItem(key(x.no,x.epoch));}catch{}}
- return {begin,load,complete,markQueued,clear,sameFiles,validReceipts};
+ return {begin,load,complete,markQueued,markHandoff,clear,sameFiles,validReceipts};
 })();
 const relayCommitAttempts_=new Map();
 function relayReceiptMatches_(r,eventId,orderNo,count){
@@ -2686,6 +2687,24 @@ async function relayCommit_(orderNo,epoch,eventId,receipts,createRequestId){
   if(!eventId)throw Error("尚未取得通知事件識別碼");
   const ids=receipts.map(x=>x.sessionId);
   if(ids.some(x=>!x)||new Set(ids).size!==ids.length)throw Error("附件回執不完整，暫停 LINE 派送");
+  // Only the new report path uses the durable cloud outbox. Existing Drive
+  // receipts and older pages retain their audited original commit route.
+  const rec=recoveryV1.load(orderNo,epoch),bridge=window.repairHandoffV57;
+  if(createRequestId&&ids.length&&rec&&bridge&&(rec.handoffState||receipts.every(x=>x.source==='fast-intake')&&await bridge.available())){
+    if(!recoveryV1.markHandoff(rec,'attempted'))throw Error('無法保存通知交接識別，請保留原工單');
+    try{
+      const r=await bridge.accept({orderNo,epoch,eventId,createRequestId,sessionIds:ids});
+      if(r?.accepted!==true||r.orderNo!==orderNo||r.epoch!==epoch||r.eventId!==eventId||r.attachments!==ids.length)throw Error('後端接管回執未確認');
+      if(r.state==='attention'){recoveryV1.markHandoff(rec,'attention');throw Error('通知需要管理員確認，請勿重送原工單');}
+      recoveryV1.markHandoff(rec,r.queued?'queued':'accepted');
+      return r;
+    }catch(e){
+      if(!['HANDOFF_CREATE_PROOF_UNAVAILABLE','HANDOFF_NOT_FAST_INTAKE','HANDOFF_FULL'].includes(e.code)||rec.handoffState!=='attempted')throw e;
+      // These explicit rejections occur before any new queue row is inserted.
+      // Network errors / ambiguous receipts never switch to a second route.
+      recoveryV1.markHandoff(rec,'');
+    }
+  }
   const identity=JSON.stringify([orderNo,epoch,[...ids].sort()]);
   const previous=relayCommitAttempts_.get(eventId);
   if(previous&&previous.identity!==identity)throw Error("原通知附件識別不一致，停止重試");
@@ -2987,10 +3006,10 @@ el("submitBtn").onclick=async()=>{
         stage.line="確認通知排程中";renderReportStages_();
         try{
           if(recoveryIntent)recoveryV1.complete(recoveryIntent,relayReceipts);
-          await relayCommit_(data.orderNo,data.photoEpoch,data.lineRelayEventId,relayReceipts,state.requestId);
-          if(recoveryIntent)recoveryV1.markQueued(recoveryIntent);
-          stage.line="已排入整批派送（待發送確認）";
-          lineResult.message="｜LINE 已排入整批派送（待確認）";
+          const handoff=await relayCommit_(data.orderNo,data.photoEpoch,data.lineRelayEventId,relayReceipts,state.requestId);
+          if(recoveryIntent&&handoff?.queued===true){const current=recoveryV1.load(data.orderNo,data.photoEpoch)||recoveryIntent;recoveryV1.markQueued(current);}
+          stage.line=handoff?.queued===true?"已排入整批派送（待發送確認）":"後端已接管通知";
+          lineResult.message="｜LINE 通知已受理（待送達）";
         }catch(err){
           stage.line="排程未確認";lineResult.message="｜⚠️ LINE 排程未確認："+err.message;
           if(data.lineRelayEventId){pendingReportMediaRetry={files:[],receipts:relayReceipts,orderNo:data.orderNo,photoEpoch:data.photoEpoch,mediaLayout:data.mediaLayout===2?2:1,relayEventId:data.lineRelayEventId,createRequestId:state.requestId,lineMsg:""};el("retryReportMediaBtn").textContent="🔄 確認原 LINE 通知（不重傳附件）";el("retryReportMediaBtn").hidden=false;el("retryReportMediaStatus").hidden=false;el("retryReportMediaStatus").textContent="附件已保存，LINE 通知結果尚未確認，不要重建工單或重傳附件。";const later=el("retryReportMediaLater");if(recoveryIntent&&recoveryV1.load(data.orderNo,data.photoEpoch)?.receipts){later.href="./media-retry.html?mr="+encodeURIComponent(data.orderNo)+"&epoch="+encodeURIComponent(data.photoEpoch||"");later.textContent="稍後確認原 LINE 通知（不重傳附件）";later.hidden=false;}}
@@ -3062,7 +3081,7 @@ el("retryReportMediaBtn").onclick=async()=>{
     const saved=pending.receipts||await window.repairDrive.uploadFiles(pending.files,pending.orderNo,"報修照片",(i,total)=>{
       // Retry remains active, without displaying per-file progress.
     },pending.photoEpoch,pending.mediaLayout,!!pending.relayEventId);
-    if(pending.relayEventId){pending.receipts=saved;const rec=recoveryV1.load(pending.orderNo,pending.photoEpoch);if(rec)recoveryV1.complete(rec,saved);await relayCommit_(pending.orderNo,pending.photoEpoch,pending.relayEventId,saved,pending.createRequestId);if(rec)recoveryV1.markQueued(rec);pending.lineMsg="｜LINE 已排入整批派送（待確認）";}
+    if(pending.relayEventId){pending.receipts=saved;const rec=recoveryV1.load(pending.orderNo,pending.photoEpoch);if(rec)recoveryV1.complete(rec,saved);const handoff=await relayCommit_(pending.orderNo,pending.photoEpoch,pending.relayEventId,saved,pending.createRequestId);if(rec&&handoff?.queued===true)recoveryV1.markQueued(recoveryV1.load(pending.orderNo,pending.photoEpoch)||rec);pending.lineMsg="｜LINE 已排入整批派送（待確認）";}
     pendingReportMediaRetry=null;
     btn.hidden=true;
     el("retryReportMediaLater").hidden=true;
@@ -3232,7 +3251,7 @@ document.addEventListener("click",function(ev){
 <script src="./v10_version_gate.js?v=20261205-v53-quiet" defer></script>
 <script src="./repair-drive-bridge.js?v=20261111-v4-isolated" defer></script>
 <script src="./repair-fast-intake-client.js?v=20261206-v56" defer></script>
-<script src="./repair-direct-upload.js?v=20261206-v56" defer></script>
+<script src="./repair-direct-upload.js?v=20261206-v57" defer></script>
 <script src="./maintenance-ppt.js?v=20261203-v46" defer></script>
 <script src="./maintenance-report.js?v=20261203-v46-ppt" defer></script>
 <script src="./camera-bridge-formal.js?v=20261129-portrait-v5" defer></script>
