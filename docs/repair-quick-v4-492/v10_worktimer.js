@@ -384,6 +384,7 @@ V10 工時同步前端；手動計時需經正式 GS manual-v1 能力確認。
     const s=repairState.store;if(!s||s.status==="已完成"||busy||savingRepair_||!s.v10Ready)return;
     if(relayEnabled_()&&repairRelayPending_(repairState.order)){byId("retryRepairRelayBtn").hidden=false;alert("請先重試前一筆維修附件歸檔");return;}
     if(!validateRepairFields_())return;
+    if(window.repairVideoTestBridge?.getFile("repair")&&!window.repairDrive?.enabled){alert("影片接收器尚未就緒，請保留附件稍後再結案。");return;}
     if(!confirm("確定設備已修復並結案？將提交目前的維修類型、分類、內容與備註，並停止計時。"))return;
     savingRepair_=true;syncCompleteButton_();
     try{
@@ -395,28 +396,26 @@ V10 工時同步前端；手動計時需經正式 GS manual-v1 能力確認。
         classification:byId("repairClassSelect").value,
         content:byId("repairContent").value.trim(),note:byId("repairNote").value.trim()});
       byId("saveRepairMsg").classList.remove("hidden");
-      byId("saveRepairMsg").textContent="✅ 結案與工時已回讀驗證";
+      byId("saveRepairMsg").textContent="正在儲存維修資料…";
       // Keep the original V4.4.52 NAS photo pipeline, but only AFTER verified close.
       // If photo upload fails, the completed order is not silently marked as unclosed.
       if(relayEnabled_()){
-        try{await relayRepairMedia_(order,photos,media,"");}
+        try{await relayRepairMedia_(order,photos,media,"");repairDoneV53_(order,true);}
         catch(mediaError){byId("saveRepairMsg").textContent="⚠️ 結案已確認，但附件歸檔未確認："+mediaError.message;}
         return;
       }
       if(media.length){
-        byId("saveRepairMsg").textContent="⏳ 結案成功，維修附件上傳 0/"+media.length+"…";
+        byId("saveRepairMsg").textContent="正在儲存維修資料…";
         try{
-          await (window.repairDrive?.enabled?window.repairDrive.uploadFiles:uploadPhotoFiles_)(media,order.no,"維修照片",(i,total)=>{
-            byId("saveRepairMsg").textContent="⏳ 結案成功，維修附件上傳 "+i+"/"+total+"…";
-          },order.photoEpoch||"",order.mediaLayout===2?2:1);
+          await (window.repairDrive?.enabled?window.repairDrive.uploadFiles:uploadPhotoFiles_)(media,order.no,"維修照片",()=>{},order.photoEpoch||"",order.mediaLayout===2?2:1);
           clearRepairPhotoSelection_();
           if(window.repairDrive?.enabled)window.repairDrive.clearVideo("repair");
-          byId("saveRepairMsg").textContent="✅ 結案與工時已驗證｜附件已提交歸檔";
+          repairDoneV53_(order,true);
         }catch(photoError){
           byId("saveRepairMsg").textContent="⚠️ 工單已結案，照片未成功上傳："+photoError.message;
           alert("工單已成功結案，但維修照片需要重新上傳："+photoError.message);
         }
-      }
+      }else repairDoneV53_(order,true);
     }catch(e){alert("結案未完成："+e.message);}
     finally{savingRepair_=false;syncCompleteButton_();syncManual_();}
   };
