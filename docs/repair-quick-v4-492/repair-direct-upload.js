@@ -674,7 +674,7 @@
       if(Number.isInteger(i)&&i>=0&&i<list.length&&total===list[i].size&&done===total&&!transported.has(i)){
         transported.add(i);reportBatchProgress_('transport');
       }
-      const el=$(kind==='報修照片'?'submitBtn':'saveRepairMsg');if(el)el.textContent='批次上傳 '+list[i].name+'（'+(done>=total?'已傳輸，核對中':Math.min(99,Math.floor(100*done/total))+'%')+'）';
+      // Progress remains internal; the submit screen shows a single saving message.
     }});
     let completed=0;
     return outcomes.map((v,i)=>{
@@ -703,8 +703,7 @@
       const outcomes=batched||await uploadOrderedPairs_(list,async(f,i)=>{
         const kind=suffix(f,originalKind);
         const result=await uploadOne(f,orderNo,kind,(done,total)=>{
-          const el=$(originalKind==='報修照片'?'submitBtn':'saveRepairMsg');
-          if(el)el.textContent='正在上傳 '+f.name+'（'+(done>=total?'已傳輸，核對中':Math.min(99,Math.floor(100*done/total))+'%')+'）';
+          // Do not expose file names, counters or transport progress in the submit UI.
         },photoEpoch,mediaLayout,negotiatedChunk_(access),withStart,allowFast&&access.fastIntakeReady===true&&window.__mrRelayV2Ready===true,keys[i]);
         completed++;
         if(onProgress)onProgress(Math.min(completed+1,list.length),list.length);
