@@ -2254,7 +2254,7 @@ el("saveRepairBtn").onclick=async()=>{
     if(SYNC_API_URL && savedOrder?._live){
       el("saveRepairMsg").textContent="正在儲存維修資料…";
       const expected={technician:currentRepairUser,type:s.type,classification:s.classification,content:s.content,note:s.note};
-      await syncPost_({
+      const confirmed=await syncPost_({
         action:"saveRepair",
         ...relay,lineEventId:relayEventId,
         orderNo:savedOrder.no,
@@ -2264,7 +2264,8 @@ el("saveRepairBtn").onclick=async()=>{
         content:expected.content,
         note:expected.note
       });
-      readback=verifyRepairSavedV53_(savedOrder.no,savedOrder.photoEpoch,expected);
+      // V10 RBAC already returns true only after matching the formal row. Do not repeat the same readback.
+      readback=window.__v10RepairAuthReady===true&&confirmed===true?Promise.resolve(true):verifyRepairSavedV53_(savedOrder.no,savedOrder.photoEpoch,expected);
       readback.catch(()=>{});
     }
 
