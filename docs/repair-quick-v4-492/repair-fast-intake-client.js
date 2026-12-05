@@ -12,7 +12,7 @@ async function upload(file,context,api,opt={}){
  const hash=opt.hash||await hashFile(file);
  const assertReceipt=r=>{need(same(r,c)&&r.uploadState==='verified'&&r.sha256===hash&&/^[a-f0-9]{32}$/.test(r.md5||''),'CLOUD_RECEIPT_UNVERIFIED');mem.delete(key);return r};
  if(!opt.grant){const current=await api('status',{...c,sha256:hash});if(current?.uploadState==='verified')return assertReceipt(current);}
- const grant=opt.grant||await api('reserve',{...c,sha256:hash});
+ const draftId=opt.draftId?.(file);const grant=opt.grant||await api('reserve',{...c,sha256:hash,...(uuid(draftId)?{draftId}:{})});
  if(grant?.uploadState==='verified')return assertReceipt(grant);
  need(same(grant,c)&&grant.bucket===BUCKET&&grant.object==='intake-v1/'+c.sessionId+'/original'&&typeof grant.token==='string'&&grant.token.length>20&&grant.token.length<4096&&typeof grant.mime==='string'&&/^[a-z0-9.+-]+\/[a-z0-9.+-]+$/i.test(grant.mime),'INVALID_SCOPED_GRANT');
  const headers={'Tus-Resumable':'1.0.0','x-signature':grant.token};
@@ -60,7 +60,7 @@ async function uploadBatch(entries,orderNo,epoch,api,opt={}){
  need(Array.isArray(entries)&&entries.length>=2&&entries.length<=13&&uuid(epoch)&&/^MR20[0-9]{8}$/.test(orderNo),'BATCH_CONTEXT_INVALID');
  const ids=entries.map(x=>x.sessionId);need(new Set(ids).size===ids.length&&ids.every(uuid)&&entries.every(x=>x.file?.size>0&&x.file.size<=MAX),'BATCH_FILE_INVALID');
  const items=[]; // Hash sequentially: avoid holding multiple full-size videos in memory.
- for(const e of entries)items.push({sessionId:e.sessionId,size:e.file.size,sha256:await hashFile(e.file)});
+ for(const e of entries){const digest=await hashFile(e.file),draftId=opt.draftId?.(e.file);items.push({sessionId:e.sessionId,size:e.file.size,sha256:digest,...(uuid(draftId)?{draftId}:{})});}
  const envelope=items=>({orderNo,epoch,items});
  function matches(r,x){return same(r,{...x,orderNo,epoch})&&r.sha256===x.sha256}
  function receipt(r,x){need(matches(r,x)&&r.ok===true&&r.uploadState==='verified'&&/^[a-f0-9]{32}$/.test(r.md5||''),'BATCH_RECEIPT_UNVERIFIED');opt.resume?.delete(x.sessionId+':'+epoch);return r}
@@ -84,5 +84,5 @@ async function uploadBatch(entries,orderNo,epoch,api,opt={}){
  }
  return out;
 }
-root.repairFastIntakeV1=Object.freeze({upload,uploadBatch,warmHashes,version:'batch-v2-create-with-upload-20261129'});
+root.repairFastIntakeV1=Object.freeze({upload,uploadBatch,warmHashes,hashFile,version:'v55-private-draft-adoption'});
 })(globalThis);
