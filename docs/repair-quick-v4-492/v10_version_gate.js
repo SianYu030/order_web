@@ -12,7 +12,7 @@
   if(!repairBtn) return;
   const oldTitle=repairBtn.getAttribute("title")||"";
   const oldButtonLabel=repairBtn.textContent;
-  const scriptVersion="20261202-v43-native-autofill";
+  const scriptVersion="20261205-v53-quiet";
   window.__mrRelayV2Ready=false;
   window.__mrRelayGateChecked=false;
   repairBtn.disabled=true;
@@ -53,11 +53,15 @@
     note.textContent="維修模式暫停啟用："+(error&&error.message?error.message:"後端連線異常")+"。報修資料請勿重複送出；稍後重新整理。";
   }
 
-  (async()=>{
+  let checking=false, retryTimer=null, attempt=0, modulesStarted=false;
+  async function checkGateV53_(){
+    if(checking||window.__mrRelayGateChecked===true||modulesStarted)return;
+    checking=true;
     try{
       const ping=await jsonp_("ping",{},18000);
       if(!ping || ping.ok!==true) throw new Error("後端健康檢查失敗");
       if(ping.timerVersion==="V10-manager-20261014"){
+        modulesStarted=true;
         await appendScript("./v10_worktimer.js");
         await appendScript("./v10_rbac.js");
         if(!window.__v10RepairTimerReady || !window.__v10RepairAuthReady || typeof v10AuthToken_!=="function")
@@ -75,12 +79,20 @@
       // No V10 marker = the original V9 deployment is still running.
       // Keep original V4.4.52 handlers fully unchanged.
       window.__mrRelayGateChecked=true;
+      clearTimeout(retryTimer);
+      document.getElementById("v10LoadNotice")?.remove();
       repairBtn.disabled=false;
       repairBtn.textContent=oldButtonLabel;
       if(oldTitle) repairBtn.setAttribute("title",oldTitle);
       else repairBtn.removeAttribute("title");
     }catch(err){
       showUnavailable(err);
-    }
-  })();
+      if(!modulesStarted&&/同步逾時|無法連線同步 API|後端健康檢查失敗/.test(String(err?.message||err))){
+        clearTimeout(retryTimer);
+        retryTimer=setTimeout(checkGateV53_,Math.min(30000,1000*2**Math.min(attempt++,5)));
+      }
+    }finally{checking=false;}
+  }
+  window.addEventListener("online",()=>{clearTimeout(retryTimer);checkGateV53_();});
+  checkGateV53_();
 })();
