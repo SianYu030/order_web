@@ -31,7 +31,7 @@
        case 'waitParts':case 'outsource':case 'observe':
          must(status==='處理中'||(status==='外修'&&e.kind==='observe'),'INVALID_WAIT_TRANSITION');
          must(typeof e.detail==='string'&&e.detail.trim(),'FOLLOWUP_REQUIRED');endWork(t);endWait(t);wait={kind:e.kind,at:t};status={waitParts:'待料',outsource:'外修',observe:'待觀察'}[e.kind];restored=false;break;
-       case 'stopMachine':must(!down&&['machine','line'].includes(e.impact),'INVALID_DOWNTIME_START');down={start:t,impact:e.impact};restored=false;break;
+       case 'stopMachine':must(!down&&['machine','line'].includes(e.impact),'INVALID_DOWNTIME_START');down={start:t,impact:e.impact};restored=false;if(status==='待結案')status='處理中';break;
        case 'restoreMachine':must(!!down,'NOT_STOPPED');endDown(t);break;
        case 'confirmRepair':must(['處理中','待觀察','外修'].includes(status)&&e.verified===true,'REPAIR_NOT_VERIFIED');must(status!=='外修'||e.outsourceCompleted===true,'OUTSOURCE_NOT_COMPLETE');endWork(t);endWait(t);endDown(t);status='待結案';restored=true;break;
        case 'close':must(status==='待結案'&&restored&&!down&&work===null&&e.fieldsVerified===true,'CLOSE_BLOCKED');closed=true;status='已完成';break;
@@ -47,16 +47,16 @@
  }
  function monthSummary(records,month,asOf,productionSchedule){
    const [start,end]=monthBounds(month),cut=Math.min(end,instant(asOf));must(cut>=start,'MONTH_IN_FUTURE');must(Array.isArray(records),'RECORDS_REQUIRED');
-   const machines=new Map(),lines=new Map(),deptMap=new Map(),rows=[],unknown=[];
+   const machines=new Map(),lines=new Map(),deptMap=new Map(),rows=[],unknown=[],recordIds=new Set();
    const add=(map,key,xs)=>map.set(key,[...(map.get(key)||[]),...xs]);
    const waitTotals={waitParts:0,outsource:0,observe:0};
    let workMs=0,deviceMs=0,productionMs=0,lineMs=0;
-   for(const r of records){if(!r.verified||!r.events?.length){unknown.push(r.orderNo);continue}must(typeof r.orderNo==='string'&&r.orderNo,'ORDER_REQUIRED');const l=ledger(r.events,Math.min(instant(asOf),Math.max(cut,instant(r.events[r.events.length-1].at))));const works=clip(l.workSegments,start,cut),w=scheduled(works,standardWork);const d=clip(l.downtime.map(x=>[x.start,x.end]),start,cut),line=clip(l.downtime.filter(x=>x.impact==='line').map(x=>[x.start,x.end]),start,cut);
+   for(const r of records){must(typeof r.orderNo==='string'&&r.orderNo,'ORDER_REQUIRED');const identity=JSON.stringify([r.orderNo,r.epoch||'legacy']);must(!recordIds.has(identity),'DUPLICATE_ORDER_GENERATION');recordIds.add(identity);if(!r.verified||!r.events?.length){unknown.push(r.orderNo);continue}const events=r.events.filter(e=>instant(e.at)<=cut);if(!events.length)continue;const l=ledger(events,cut);const works=clip(l.workSegments,start,cut),w=scheduled(works,standardWork);const d=clip(l.downtime.map(x=>[x.start,x.end]),start,cut),line=clip(l.downtime.filter(x=>x.impact==='line').map(x=>[x.start,x.end]),start,cut);
      const key=r.deviceId,lk=r.lineId;if(d.length)must(key,'DEVICE_ID_REQUIRED');if(line.length)must(lk,'LINE_ID_REQUIRED');
      if(d.length)add(machines,key,d);if(line.length)add(lines,lk,line);
      const dep=String(r.dept||'未分類');if(!deptMap.has(dep))deptMap.set(dep,{workMs:0,devices:new Map(),lines:new Map()});const de=deptMap.get(dep);de.workMs+=w;if(d.length)add(de.devices,key,d);if(line.length)add(de.lines,lk,line);
      workMs+=w;const wt={waitParts:0,outsource:0,observe:0};for(const k of Object.keys(wt)){wt[k]=sum(clip(l.waitSegments.filter(x=>x.kind===k).map(x=>[x.start,x.end]),start,cut));waitTotals[k]+=wt[k]}
-     if(w||d.length||line.length||Object.values(wt).some(Boolean))rows.push({orderNo:r.orderNo,dept:dep,workMs:w,downtimeMs:sum(d),lineMs:sum(line),productionDowntimeMs:productionSchedule?scheduled(d,productionSchedule):null,waitMs:wt});
+     if(w||d.length||line.length||Object.values(wt).some(Boolean))rows.push({orderNo:r.orderNo,epoch:r.epoch||null,dept:dep,workMs:w,downtimeMs:sum(d),lineMs:sum(line),productionDowntimeMs:productionSchedule?scheduled(d,productionSchedule):null,waitMs:wt});
    }
    for(const xs of machines.values()){deviceMs+=sum(xs);if(productionSchedule)productionMs+=scheduled(xs,productionSchedule)}
    for(const xs of lines.values())lineMs+=sum(xs);
