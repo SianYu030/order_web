@@ -1,0 +1,38 @@
+const assert=require('node:assert/strict');
+const {make}=require('./repair-time-write-v58.js');
+const actor={id:'technician-A'};
+const order={epoch:'epoch-A',version:0,canWrite:true,events:[{id:'report-123',kind:'report',at:'2026-12-06T08:00:00+08:00',impact:'line'}]};
+let minutes=0,writes=0;
+const write=make({clock:()=>Date.parse('2026-12-06T08:00:00+08:00')+(++minutes)*60000,
+ withLockedOrder(no,who,fn){
+    assert.equal(no,'MR2026120601');
+    const snap={...order,events:order.events.slice()};
+    return fn(snap,x=>{order.events.push(x.event);order.version=x.nextVersion;writes++});
+ }});
+const run=(kind,eventId,extra={},who=actor)=>write({actor:who,command:{orderNo:'MR2026120601',epoch:order.epoch,version:order.version,kind,eventId,...extra}});
+assert.throws(()=>run('start','event-001',{},null),/AUTH_REQUIRED/);
+order.canWrite=false;
+assert.throws(()=>run('start','event-001'),/FORBIDDEN/);
+order.canWrite=true;
+assert.throws(()=>run('start','event-001',{epoch:'legacy'}),/STALE_ORDER_GENERATION/);
+assert.throws(()=>run('start','event-001',{version:10}),/STALE_VERSION/);
+assert.equal(run('start','event-001',{at:0}).activeWork,true);
+assert.equal(order.events.at(-1).at>0,true);
+assert.equal(run('start','event-001',{version:0}).duplicate,true);
+assert.throws(()=>run('pause','event-001'),/EVENT_ID_CONFLICT/);
+assert.throws(()=>run('start','event-001',{}, {id:'technician-B'}),/EVENT_ID_CONFLICT/);
+assert.throws(()=>run('waitParts','event-002'),/FOLLOWUP_REQUIRED/);
+let s=run('waitParts','event-002',{detail:' 軸承 '});
+assert.deepEqual([s.activeWork,s.activeDown,s.status],[false,true,'待料']);
+assert.throws(()=>run('close','event-003',{fieldsVerified:true}),/CLOSE_BLOCKED/);
+run('start','event-003');
+run('outsource','event-004',{detail:'加工'});
+order.repairVerified=true;
+assert.throws(()=>run('confirmRepair','event-005',{outsourceCompleted:true}),/OUTSOURCE_NOT_COMPLETE/);
+order.outsourceCompleted=true;
+assert.equal(run('confirmRepair','event-005').status,'待結案');
+assert.throws(()=>run('close','event-006',{fieldsVerified:true}),/CLOSE_BLOCKED/);
+order.fieldsVerified=true;
+assert.equal(run('close','event-006').status,'已完成');
+assert.equal(writes,6);
+console.log('V58 write core PASS: authorization and generation, version, duplicate/conflict, server timestamp, waiting, outsource, and verified close');
