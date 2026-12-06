@@ -1710,7 +1710,8 @@ function switchMode(mode){
   el("monthlyModeBtn").classList.toggle("active",isMonthly);
   if(isRepair){
     renderRepairOrders();
-    if(SYNC_API_URL) refreshLiveOrdersInBackground_();
+    if(window.repairDeepLinkV58?.pending())void window.repairDeepLinkV58.open();
+    else if(SYNC_API_URL) refreshLiveOrdersInBackground_();
   }
   if(isMonthly){
     window.maintenanceReport?.open({get:()=>currentOrders(),load:()=>loadLiveOrders(false)});
@@ -3263,6 +3264,7 @@ document.addEventListener("click",function(ev){
 });
 })();
 </script>
+<script src="./repair-deeplink-v58.js?v=20261206-v58-dev" defer></script>
 <script src="./v10_version_gate.js?v=20261206-v58-dev" defer></script>
 <script src="./repair-drive-bridge.js?v=20261111-v4-isolated" defer></script>
 <script src="./repair-fast-intake-client.js?v=20261206-v56" defer></script>
