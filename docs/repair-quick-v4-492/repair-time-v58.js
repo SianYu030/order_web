@@ -50,18 +50,18 @@
    const machines=new Map(),lines=new Map(),deptMap=new Map(),rows=[],unknown=[],recordIds=new Set();
    const add=(map,key,xs)=>map.set(key,[...(map.get(key)||[]),...xs]);
    const waitTotals={waitParts:0,outsource:0,observe:0};
-   let workMs=0,deviceMs=0,productionMs=0,lineMs=0;
+   let workMs=0,deviceMs=0,productionMs=0,lineMs=0,unmappedLines=0;
    for(const r of records){must(typeof r.orderNo==='string'&&r.orderNo,'ORDER_REQUIRED');const identity=JSON.stringify([r.orderNo,r.epoch||'legacy']);must(!recordIds.has(identity),'DUPLICATE_ORDER_GENERATION');recordIds.add(identity);if(!r.verified||!r.events?.length){unknown.push(r.orderNo);continue}const events=r.events.filter(e=>instant(e.at)<=cut);if(!events.length)continue;const l=ledger(events,cut);const works=clip(l.workSegments,start,cut),w=scheduled(works,standardWork);const d=clip(l.downtime.map(x=>[x.start,x.end]),start,cut),line=clip(l.downtime.filter(x=>x.impact==='line').map(x=>[x.start,x.end]),start,cut);
-     const key=r.deviceId,lk=r.lineId;if(d.length)must(key,'DEVICE_ID_REQUIRED');if(line.length)must(lk,'LINE_ID_REQUIRED');
-     if(d.length)add(machines,key,d);if(line.length)add(lines,lk,line);
-     const dep=String(r.dept||'未分類');if(!deptMap.has(dep))deptMap.set(dep,{workMs:0,devices:new Map(),lines:new Map()});const de=deptMap.get(dep);de.workMs+=w;if(d.length)add(de.devices,key,d);if(line.length)add(de.lines,lk,line);
+     const key=r.deviceId,lk=r.lineId;if(d.length)must(key,'DEVICE_ID_REQUIRED');if(line.length&&!lk)unmappedLines++;
+     if(d.length)add(machines,key,d);if(line.length&&lk)add(lines,lk,line);
+     const dep=String(r.dept||'未分類');if(!deptMap.has(dep))deptMap.set(dep,{workMs:0,devices:new Map(),lines:new Map(),unmappedLines:0});const de=deptMap.get(dep);de.workMs+=w;if(d.length)add(de.devices,key,d);if(line.length&&lk)add(de.lines,lk,line);if(line.length&&!lk)de.unmappedLines++;
      workMs+=w;const wt={waitParts:0,outsource:0,observe:0};for(const k of Object.keys(wt)){wt[k]=sum(clip(l.waitSegments.filter(x=>x.kind===k).map(x=>[x.start,x.end]),start,cut));waitTotals[k]+=wt[k]}
      if(w||d.length||line.length||Object.values(wt).some(Boolean))rows.push({orderNo:r.orderNo,epoch:r.epoch||null,dept:dep,workMs:w,downtimeMs:sum(d),lineMs:sum(line),productionDowntimeMs:productionSchedule?scheduled(d,productionSchedule):null,waitMs:wt});
    }
    for(const xs of machines.values()){deviceMs+=sum(xs);if(productionSchedule)productionMs+=scheduled(xs,productionSchedule)}
    for(const xs of lines.values())lineMs+=sum(xs);
-   const departments=[...deptMap].map(([dept,x])=>({dept,workMs:x.workMs,downtimeMs:[...x.devices.values()].reduce((n,z)=>n+sum(z),0),lineMs:[...x.lines.values()].reduce((n,z)=>n+sum(z),0)}));
-   return {month,cutoff:cut,workMs,deviceMs,lineMs,productionMs:productionSchedule?productionMs:null,waitMs:waitTotals,departments,rows,unknown,complete:unknown.length===0};
+   const departments=[...deptMap].map(([dept,x])=>({dept,workMs:x.workMs,downtimeMs:[...x.devices.values()].reduce((n,z)=>n+sum(z),0),lineMs:x.unmappedLines?null:[...x.lines.values()].reduce((n,z)=>n+sum(z),0),unmappedLines:x.unmappedLines}));
+   return {month,cutoff:cut,workMs,deviceMs,lineMs:unmappedLines?null:lineMs,unmappedLines,productionMs:productionSchedule?productionMs:null,waitMs:waitTotals,departments,rows,unknown,complete:unknown.length===0};
  }
  return Object.freeze({instant,merge,clip,sum,dayKey,monthBounds,scheduled,standardWork,ledger,monthSummary});
 });
