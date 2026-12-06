@@ -111,7 +111,7 @@ V10 工時同步前端；手動計時需經正式 GS manual-v1 能力確認。
     const btn=byId("repairEndBtn"),s=repairState.store;
     if(!btn||!s)return;
     btn.textContent=s.status==="已完成"?"✓ 已結案":
-      s.activeStart?"⏸ 結束本次計時":
+      s.activeStart?"■ 結束本次計時":
       s.firstStart?"⏸ 已暫停":"⏸ 尚未開始";
   }
   function syncCompleteButton_(){
