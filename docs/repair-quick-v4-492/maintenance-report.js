@@ -276,6 +276,42 @@ function reportHours(o){
  if(o._history&&o.historyHours==null||!o._history&&!String(o.work||"").trim())return "未登錄";
  return workHours(o).toFixed(1);
 }
+
+// V58: the same verified snapshot feeds web and export. The existing report
+// remains untouched if the authoritative event store is not connected yet.
+function timeModelV58(){
+ const core=window.RepairTimeV58;
+ if(!state.loaded||state.busy||state.error||!core||typeof loader?.getTimeV58!=="function")return {available:false,reason:"尚未取得正式停機／維修時間區段；不以報修到結案時間推算。"};
+ try{
+  const scope={month:state.month,dept:state.dept,machine:state.machine||""};
+  const snapshot=loader.getTimeV58(scope);
+  if(!snapshot||snapshot.version!==1||snapshot.verified!==true||snapshot.coverageComplete!==true||snapshot.month!==scope.month||snapshot.dept!==scope.dept||snapshot.machine!==scope.machine||!Array.isArray(snapshot.records))throw Error("時間區段來源未完整核對");
+  const asOf=core.instant(snapshot.asOf);
+  const cutoff=core.monthBounds(scope.month)[1];
+  if(asOf>Date.now()+60000)throw Error("統計截止時間無效");
+  if(scope.month!==monthNow()&&asOf<cutoff)throw Error("歷史月份尚未取得完整封存截止時間");
+  if(scope.dept!=="全部"&&snapshot.records.some(r=>r.dept!==scope.dept))throw Error("廠區範圍不符");
+  if(scope.machine&&snapshot.records.some(r=>r.machineKey!==scope.machine))throw Error("設備範圍不符");
+  const shifts=snapshot.productionShifts;
+  const schedule=shifts&&shifts.verified===true&&shifts.days&&typeof shifts.days==="object"?d=>{if(!Object.hasOwn(shifts.days,d))throw Error("生產排班日期缺漏");return shifts.days[d]}:null;
+  const x=core.monthSummary(snapshot.records,scope.month,asOf,schedule);
+  return {available:true,summary:x,partial:!x.complete};
+ }catch(e){return {available:false,reason:String(e?.message||"時間區段未確認")};}
+}
+function timeHoursV58(ms){return ms==null?"未取得排班":(ms/3600000).toFixed(2)+" h";}
+function timePanelV58(m){
+ if(!m.available)return '<div class="mr-panel"><h3>停機與維修時間分析</h3><p class="mr-muted">'+esc(m.reason)+'</p></div>';
+ const s=m.summary,foot=m.partial?"僅已確認區段；另有 "+s.unknown.length+" 筆時間資料不完整":"依正式時間區段；跨月拆分";
+ const rows=[["設備停機時間",s.deviceMs],["產線停線時間",s.lineMs],["有效生產停機",s.productionMs],["實際維修工時",s.workMs],["待料時間",s.waitMs.waitParts],["外修等待",s.waitMs.outsource],["待觀察時間",s.waitMs.observe]];
+ return '<div class="mr-panel"><h3>停機與維修時間分析</h3><p class="mr-muted">'+esc(foot)+'</p><div class="mr-kpis">'+rows.map(([k,v])=>kpi(k,timeHoursV58(v),"",k.includes("停")?"red":"purple","")).join("")+'</div><details><summary>各廠區時間明細</summary><div style="overflow-x:auto"><table><thead><tr><th>廠區</th><th>停機(h)</th><th>停線(h)</th><th>維修(h)</th></tr></thead><tbody>'+s.departments.map(r=>'<tr>'+[r.dept,timeHoursV58(r.downtimeMs),timeHoursV58(r.lineMs),timeHoursV58(r.workMs)].map(v=>'<td>'+esc(v)+'</td>').join("")+'</tr>').join("")+'</tbody></table></div></details><details><summary>工單時間明細</summary><div style="overflow-x:auto"><table><thead><tr><th>工單</th><th>廠區</th><th>停機</th><th>停線</th><th>維修</th><th>待料</th><th>外修</th><th>待觀察</th></tr></thead><tbody>'+s.rows.map(r=>'<tr>'+[r.orderNo,r.dept,timeHoursV58(r.downtimeMs),timeHoursV58(r.lineMs),timeHoursV58(r.workMs),timeHoursV58(r.waitMs.waitParts),timeHoursV58(r.waitMs.outsource),timeHoursV58(r.waitMs.observe)].map(v=>'<td>'+esc(v)+'</td>').join("")+'</tr>').join("")+'</tbody></table></div></details></div>';
+}
+function timeSectionsV58(m){
+ if(!m.available)return [];
+ const s=m.summary,desc=m.partial?"僅已確認區段；另有 "+s.unknown.length+" 筆資料不完整。":"按月切分；設備與產線各自去重。";
+ return [{shortTitle:"停機及維修工時",headers:["廠區","設備停機","產線停線","實際維修"],rows:s.departments.map(r=>[r.dept,timeHoursV58(r.downtimeMs),timeHoursV58(r.lineMs),timeHoursV58(r.workMs)]),ratios:[.28,.24,.24,.24],color:"#145ca7",note:desc+" 合計：停機 "+timeHoursV58(s.deviceMs)+"；停線 "+timeHoursV58(s.lineMs)+"；生產停機 "+timeHoursV58(s.productionMs)+"；維修 "+timeHoursV58(s.workMs)},
+ {shortTitle:"工單時間區段明細",headers:["工單","廠區","停機","停線","維修","待料","外修","觀察"],rows:s.rows.map(r=>[r.orderNo,r.dept,timeHoursV58(r.downtimeMs),timeHoursV58(r.lineMs),timeHoursV58(r.workMs),timeHoursV58(r.waitMs.waitParts),timeHoursV58(r.waitMs.outsource),timeHoursV58(r.waitMs.observe)]),ratios:[.20,.10,.116,.116,.116,.116,.116,.12],color:"#145ca7",note:desc}];
+}
+
 function buildPptModel(){
  const {regular,monthly,special,open,done}=getScoped();
  const historyPending=monthly.filter(o=>o._history&&!isDone(o));
@@ -301,6 +337,7 @@ function buildPptModel(){
  if(historyPending.length)sections.push(section("歷史狀態待核對",["工單編號","報修日期","廠區","設備","原始狀態"],historyPending.map(o=>[o.no,recordDate(o)||orderMonth(o),reportDept(o),o.machine,o.status]),[.17,.15,.12,.36,.20],"#b36a19","封存狀態待核對，不計入目前未結工單。"));
  if(machine)sections.push(section("設備維修履歷",["工單／日期","原始設備","狀態／類型","故障描述","實際維修內容","零件／備註","處理人／工時"],machineHistory().map(o=>[o.no+"\n"+(recordDate(o)||orderMonth(o)),o.machine,(o.status||"未登錄")+"\n"+(o.type||"未分類"),o.issue,o.content,[...repairParts(o),o.note||""].filter(Boolean).join("\n"),(o.technician||"未登錄")+"\n"+(reportHours(o)==="未登錄"?"工時未登錄":reportHours(o)+" 小時")]),[.15,.14,.12,.16,.18,.15,.10],"#145ca7","履歷範圍："+(state.machinePeriod==="all"?"全部歷史月份":month)+"；零件為原始文字摘錄，非確認更換清冊。"));
  if(depts.length>7)sections.push(section("各廠區報修件數完整統計",["廠別","報修件數"],depts,[.7,.3],"#145ca7","總覽圖表將較後面的廠別合併為其他廠區合計；本頁列出各廠別實際件數。"));
+ sections.push(...timeSectionsV58(timeModelV58()));
  return {title:month+" 設備維修月報",scope,fileName,stamp:new Date(state.syncedAt).toLocaleString("zh-TW",{timeZone:"Asia/Taipei"}),kpis,depts,types,top:rankMachinesByDept(monthly),trend,specialSummary:specialDeptSummary(special),sections};
 }
 let pptExporting=false;
@@ -341,7 +378,7 @@ function render(){
  $("mrPanels").innerHTML='<div class="mr-panel"><h3>' + mrSvgIcon("bars") + '各廠區報修件數</h3>'+panelBars(monthly)+'</div>'+
    '<div class="mr-panel"><h3>' + mrSvgIcon("pie") + '維修類型占比</h3>'+panelDonut(monthly)+'</div>'+
    '<div class="mr-panel"><h3>' + mrSvgIcon("trophy") + '廠別／設備維修排行 Top 5</h3>'+panelTop(monthly)+'</div>'+
-   '<div class="mr-panel"><h3>' + mrSvgIcon("trend") + '近六個月報修趨勢</h3>'+panelTrend(regular)+'</div>';
+   '<div class="mr-panel"><h3>' + mrSvgIcon("trend") + '近六個月報修趨勢</h3>'+panelTrend(regular)+'</div>'+timePanelV58(timeModelV58());
  $("mrLists").innerHTML=renderList("done",done,'✓ 已完成工單（所選月份：'+done.length+' 件）')+
   renderList("open",open,'◷ 未完成工單（所有未結：'+open.length+' 件）')+
   renderList("special",special,'▣ '+esc(SPECIAL)+'（本月共 '+special.length+' 件）')+(historyPending.length?renderHistoryPending(historyPending):"");
