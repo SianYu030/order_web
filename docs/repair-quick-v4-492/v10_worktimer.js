@@ -16,8 +16,14 @@ V10 工時同步前端；手動計時需經正式 GS manual-v1 能力確認。
   manualPanel.innerHTML='<summary style="font-weight:700;cursor:pointer;color:#184a70">手動補登維修時間</summary>'+
     '<div style="display:grid;gap:9px;margin-top:12px">'+
     '<select id="mrManualMode" hidden aria-hidden="true" tabindex="-1"><option value="manualSegment">完整時段</option><option value="manualStop">停止計時</option></select>'+
-    '<label id="mrManualStartLabel">開始時間（台灣時間）<input id="mrManualStartAt" type="datetime-local" style="width:100%;min-height:44px"></label>'+
-    '<label id="mrManualStopLabel">結束時間（台灣時間）<input id="mrManualStopAt" type="datetime-local" style="width:100%;min-height:44px"></label>'+
+    '<div style="font-size:13px;font-weight:650;color:#45627a">24 小時制，直接輸入 0830 或 08:30</div>'+
+    '<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">'+
+    '<label id="mrManualStartLabel" style="min-width:0;font-weight:750">開始時間<input id="mrManualStartAt" type="text" inputmode="numeric" maxlength="5" autocomplete="off" placeholder="0830" style="box-sizing:border-box;width:100%;min-height:48px;font-size:24px;font-weight:800;text-align:center;font-variant-numeric:tabular-nums;margin-top:5px"></label>'+
+    '<label id="mrManualStopLabel" style="min-width:0;font-weight:750">結束時間<input id="mrManualStopAt" type="text" inputmode="numeric" maxlength="5" autocomplete="off" placeholder="1730" style="box-sizing:border-box;width:100%;min-height:48px;font-size:24px;font-weight:800;text-align:center;font-variant-numeric:tabular-nums;margin-top:5px"></label></div>'+
+    '<div id="mrManualDateSummary" style="font-size:13px;color:#45627a"></div>'+
+    '<details id="mrManualDates"><summary style="cursor:pointer;color:#184a70;font-size:14px;font-weight:700">補登其他日期／跨日</summary>'+
+    '<div style="display:grid;gap:8px;margin-top:8px"><label id="mrManualStartDateLabel">開始日期<input id="mrManualStartDate" type="date" style="width:100%;min-height:44px"></label>'+
+    '<label id="mrManualStopDateLabel">結束日期<input id="mrManualStopDate" type="date" style="width:100%;min-height:44px"></label></div></details>'+
     '<div id="mrManualPreview" role="status" style="font-size:13px;color:#184a70"></div>'+
     '<small>自動扣除午休及非計時時段，儲存或結案時一併記錄。</small></div>';
   byId("repairWork").closest(".work-box").after(manualPanel);
@@ -46,25 +52,48 @@ V10 工時同步前端；手動計時需經正式 GS manual-v1 能力確認。
   let manualOrder="";
   const manualModes=["manualStart","manualStop","manualSegment"];
   const taipeiLocal=ms=>new Date(ms+8*3600000).toISOString().slice(0,16);
+  function clockHHMM_(value){
+    const s=String(value||"").trim();
+    const m=/^(\d{1,2}):(\d{2})$/.exec(s)||/^(\d{1,2})(\d{2})$/.exec(s);
+    if(!m||Number(m[1])>23||Number(m[2])>59)return "";
+    return m[1].padStart(2,"0")+":"+m[2];
+  }
+  function localManualAt_(dateId,timeId){
+    const date=byId(dateId).value,clock=clockHHMM_(byId(timeId).value);
+    return /^\d{4}-\d{2}-\d{2}$/.test(date)&&clock?date+"T"+clock:"";
+  }
+  function resetManualFields_(){
+    const local=taipeiLocal(Date.now()),day=local.slice(0,10);
+    byId("mrManualStartAt").value="";
+    byId("mrManualStopAt").value=local.slice(11,16);
+    byId("mrManualStartDate").value=day;byId("mrManualStopDate").value=day;
+    byId("mrManualDates").open=false;
+  }
   function manualReset_(){
     manualSupported=false;chooseTimerMode_("auto");manualOrder="";
-    ["mrManualStartAt","mrManualStopAt"].forEach(id=>byId(id).value="");
+    resetManualFields_();
     byId("mrManualPreview").textContent="";
   }
   function manualPayload_(){
     const mode=byId("mrManualMode").value;
-    return {mode,manualStartAt:mode==="manualStop"?"":byId("mrManualStartAt").value,manualStopAt:mode==="manualStart"?"":byId("mrManualStopAt").value,manualReason:"手動輸入維修時間"};
+    return {mode,manualStartAt:mode==="manualStop"?"":localManualAt_("mrManualStartDate","mrManualStartAt"),manualStopAt:mode==="manualStart"?"":localManualAt_("mrManualStopDate","mrManualStopAt"),manualReason:"手動輸入維修時間"};
   }
   function manualPreview_(){
     const x=manualPayload_(),r=latestState;
     const date=v=>v?new Date(v+":00+08:00").getTime():NaN;
     const start=x.mode==="manualStop"?Date.parse(r?.activeStartIso||""):date(x.manualStartAt);
     const stop=x.mode==="manualStart"?Date.now():date(x.manualStopAt);
-    const max=taipeiLocal(Date.now());
-    byId("mrManualStartAt").max=max;byId("mrManualStopAt").max=max;
+    const today=taipeiLocal(Date.now()).slice(0,10);
+    byId("mrManualStartDate").max=today;byId("mrManualStopDate").max=today;
     byId("mrManualStartLabel").hidden=x.mode==="manualStop";
     byId("mrManualStopLabel").hidden=x.mode==="manualStart";
-    byId("mrManualPreview").textContent=Number.isFinite(start)&&Number.isFinite(stop)&&stop>start?
+    byId("mrManualStartDateLabel").hidden=x.mode==="manualStop";
+    byId("mrManualStopDateLabel").hidden=x.mode==="manualStart";
+    const a=x.mode==="manualStop"&&Number.isFinite(start)?taipeiLocal(start).slice(0,10):byId("mrManualStartDate").value;
+    const b=x.mode==="manualStart"?today:byId("mrManualStopDate").value;
+    byId("mrManualDateSummary").textContent="維修日期："+(a===b?a:a+" 至 "+b);
+    
+    byId("mrManualPreview").textContent=Number.isFinite(start)&&Number.isFinite(stop)&&stop>start&&stop<=Date.now()?
       (x.mode==="manualStart"?"補登至目前的預估有效工時：":"本次有效維修工時：")+Math.floor(v10ScheduledWorkMs_(start,stop)/60000)+" 分鐘":"請輸入有效的維修時間";
   }
   function syncManual_(){
@@ -73,12 +102,13 @@ V10 工時同步前端；手動計時需經正式 GS manual-v1 能力確認。
     manualSupported=allowed;chooseTimerMode_(selectedTimerMode);if(!allowed)return;
     const select=byId("mrManualMode"),active=!!s.activeStart,old=select.value;
     for(const option of select.options)option.disabled=active?option.value!=="manualStop":option.value==="manualStop";
-    if(manualOrder!==id){manualOrder=id;byId("mrManualStartAt").value="";byId("mrManualStopAt").value=taipeiLocal(Date.now());}
+    if(manualOrder!==id){manualOrder=id;resetManualFields_();}
     select.value=active?"manualStop":old==="manualStop"?"manualSegment":old||"manualSegment";
-    for(const id of ["mrManualMode","mrManualStartAt","mrManualStopAt"])byId(id).disabled=busy||savingRepair_;
+    for(const id of ["mrManualMode","mrManualStartAt","mrManualStopAt","mrManualStartDate","mrManualStopDate"])byId(id).disabled=busy||savingRepair_;
     manualPreview_();
   }
-  ["mrManualMode","mrManualStartAt","mrManualStopAt"].forEach(id=>byId(id).addEventListener("input",manualPreview_));
+  ["mrManualMode","mrManualStartAt","mrManualStopAt","mrManualStartDate","mrManualStopDate"].forEach(id=>byId(id).addEventListener("input",manualPreview_));
+  ["mrManualStartAt","mrManualStopAt"].forEach(id=>byId(id).addEventListener("blur",()=>{const el=byId(id),clock=clockHHMM_(el.value);if(clock)el.value=clock;manualPreview_();}));
   manualPanel.addEventListener("toggle",()=>{if(manualPanel.open)manualPreview_();});
   // Apply manual timing only on the existing save or close action.
   async function saveManualIfSelected_(){
@@ -95,7 +125,7 @@ V10 工時同步前端；手動計時需經正式 GS manual-v1 能力確認。
     if(mode!=="manualStop"&&r.lastStopIso&&start<Date.parse(r.lastStopIso))throw Error("開始時間不得早於上次停止時間");
     if(mode!=="manualStop"&&!r.lastStopIso&&(Number(r.accumulatedMs)>0||r.firstStartIso||(!r.timerEnabled&&(r.startDisplay||!/^$|^0時\s*0+分$/.test(r.workDisplay||"")))))throw Error("既有維修時段不完整，請先核對歷史工時");
     await op(mode,"","",extra);
-    byId("mrManualStartAt").value="";byId("mrManualStopAt").value=taipeiLocal(Date.now());
+    resetManualFields_();
     chooseTimerMode_("auto");
   }
   async function read(orderNo,timeoutMs=20000){
