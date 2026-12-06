@@ -729,8 +729,8 @@ html:has(.video-record-controls:not([hidden])),body:has(.video-record-controls:n
 
     <div class="mode-switch">
       <button class="mode-btn active" id="reportModeBtn">報修申請</button>
-      <button class="mode-btn" id="repairModeBtn">維修處理</button>
-      <button class="mode-btn" id="monthlyModeBtn" type="button">維修月報</button>
+      <button class="mode-btn" id="repairModeBtn" disabled>維修處理</button>
+      <button class="mode-btn" id="monthlyModeBtn" type="button" disabled>維修月報</button>
     </div>
     <section id="monthlyMode" class="hidden" aria-label="維修月報"><div id="monthlyReportRoot"></div></section>
 
@@ -1161,7 +1161,7 @@ html:has(.video-record-controls:not([hidden])),body:has(.video-record-controls:n
       <button id="repairFillPassword" type="button" hidden style="border:0;background:transparent;color:#184a70;text-decoration:underline;font-size:13px;padding:8px 0 0;margin-left:27px;cursor:pointer">帶入已儲存的密碼</button>
     </div>
     <div class="login-error hidden" id="repairLoginError">帳號或密碼錯誤，請重新輸入。</div>
-    <div class="login-demo">測試帳號：<b>A1702／A2758／3109</b><br>三組初始密碼皆為：<b>1234</b><br>正式版會改由 Apps Script 後端驗證。</div>
+    <div class="login-demo">請使用正式機修管理員帳號與密碼，登入須由後端驗證。</div>
     <button class="password-btn" id="repairLoginChangePasswordBtn" type="button" style="width:100%;margin-top:12px;padding:11px">🔑 修改密碼</button>
     <div class="login-actions">
       <button class="login-cancel" id="repairLoginCancel" type="button">取消</button>
@@ -1466,19 +1466,12 @@ Object.keys(DATA).forEach(d=>{
 
 
 const REPAIR_ACCOUNTS=["A1702","A2758","3109"];
-const DEFAULT_REPAIR_PASSWORD="1234";
 sessionStorage.removeItem("repairAuth");
 sessionStorage.removeItem("repairUser");
 let repairAuth=false;
 let currentRepairUser="";
 let pendingMonthlyLogin=false;
 
-function repairPasswordKey(account){
-  return "repairPassword:"+account;
-}
-function getRepairPassword(account){
-  return localStorage.getItem(repairPasswordKey(account)) || DEFAULT_REPAIR_PASSWORD;
-}
 function isRepairAccount(account){
   return REPAIR_ACCOUNTS.includes(account);
 }
@@ -1565,6 +1558,7 @@ function rememberVerifiedRepairLogin_(account,password){
   }
 }
 function showRepairLogin(){
+  if(window.__mrRelayGateChecked!==true||window.__v10RepairAuthReady!==true){alert("正式登入服務尚未連線，請重新整理。");return;}
   ++repairCredentialGeneration_;
   if(!repairLoginFormNode_.isConnected)el("repairLoginModal").appendChild(repairLoginFormNode_);
   el("repairLoginError").classList.add("hidden");
@@ -1597,21 +1591,9 @@ function hideRepairLogin(verified=false){
 }
 
 function doRepairLogin(){
-  const account=el("repairLoginAccount").value.trim().toUpperCase();
-  const password=el("repairLoginPassword").value;
-  if(isRepairAccount(account) && password===getRepairPassword(account)){
-    repairAuth=true;
-    currentRepairUser=account;
-    el("repairLoginUser").textContent=account;
-    hideRepairLogin();
-    const targetMode=pendingMonthlyLogin?"monthly":"repair";
-    pendingMonthlyLogin=false;
-    switchMode(targetMode);
-  }else{
-    el("repairLoginError").textContent="帳號或密碼錯誤，請重新輸入。";
-    el("repairLoginError").classList.remove("hidden");
-    el("repairLoginPassword").select();
-  }
+  repairAuth=false;currentRepairUser="";
+  el("repairLoginError").textContent="正式登入服務尚未連線，請重新整理。";
+  el("repairLoginError").classList.remove("hidden");
 }
 
 function openChangePassword(prefillAccount=""){
@@ -1629,37 +1611,8 @@ function closeChangePassword(){
   el("repairPasswordModal").classList.add("hidden");
 }
 function saveChangedPassword(){
-  const account=el("changePasswordAccount").value.trim().toUpperCase();
-  const oldPass=el("changePasswordOld").value;
-  const newPass=el("changePasswordNew").value;
-  const confirmPass=el("changePasswordConfirm").value;
-  const err=el("changePasswordError");
-
-  err.classList.add("hidden");
-  el("changePasswordSuccess").classList.add("hidden");
-
-  let msg="";
-  if(!isRepairAccount(account)) msg="找不到這個機修帳號。";
-  else if(oldPass!==getRepairPassword(account)) msg="目前密碼不正確。";
-  else if(newPass.length<4) msg="新密碼至少需要 4 碼。";
-  else if(newPass!==confirmPass) msg="兩次輸入的新密碼不一致。";
-
-  if(msg){
-    err.textContent=msg;
-    err.classList.remove("hidden");
-    return;
-  }
-
-  localStorage.setItem(repairPasswordKey(account),newPass);
-  el("changePasswordSuccess").classList.remove("hidden");
-  setTimeout(()=>{
-    closeChangePassword();
-    if(!repairAuth){
-      el("repairLoginAccount").value=account;
-      el("repairLoginPassword").value="";
-      showRepairLogin();
-    }
-  },700);
+  el("changePasswordError").textContent="正式登入服務尚未連線，未變更任何密碼。";
+  el("changePasswordError").classList.remove("hidden");
 }
 
 el("reportModeBtn").onclick=()=>{pendingMonthlyLogin=false;hideRepairLogin();closeChangePassword();switchMode("report");};
@@ -1698,7 +1651,11 @@ el("repairLoginUser").textContent="—";
 
 function switchMode(mode){
   cameraContextRevision_++;
-  if(mode==="repair" && !repairAuth){showRepairLogin();return;}
+  if(mode==="repair"||mode==="monthly"){
+    if(window.__mrRelayGateChecked!==true||window.__v10RepairAuthReady!==true){alert("正式登入服務尚未連線，請重新整理。");return;}
+    if(!repairAuth){pendingMonthlyLogin=mode==="monthly";showRepairLogin();return;}
+    try{v10AuthToken_();}catch(e){repairAuth=false;currentRepairUser="";pendingMonthlyLogin=mode==="monthly";showRepairLogin();return;}
+  }
   if(mode!=="repair")window.repairMediaV58?.clear();
   const isReport=mode==="report";
   const isRepair=mode==="repair";
@@ -3278,13 +3235,13 @@ document.addEventListener("click",function(ev){
 </script>
 <script src="./repair-media-view-v58.js?v=20261206-v58-four-media" defer></script>
 <script src="./repair-deeplink-v58.js?v=20261206-v58-compat" defer></script>
-<script src="./v10_version_gate.js?v=20261206-v58-compat" defer></script>
+<script src="./v10_version_gate.js?v=20261206-v58-authfix" defer></script>
 <script src="./repair-drive-bridge.js?v=20261111-v4-isolated" defer></script>
 <script src="./repair-fast-intake-client.js?v=20261206-v56" defer></script>
 <script src="./repair-direct-upload.js?v=20261206-v57" defer></script>
 <script src="./maintenance-ppt.js?v=20261203-v46" defer></script>
 <script src="./repair-time-v58.js?v=20261206-v58-compat" defer></script>
-<script src="./maintenance-report.js?v=20261206-v58-compat" defer></script>
+<script src="./maintenance-report.js?v=20261206-v58-authfix" defer></script>
 <script src="./camera-bridge-formal.js?v=20261129-portrait-v5" defer></script>
 <script src="./repair-master-v1.js?v=20261130-v6" defer></script>
 
