@@ -248,7 +248,7 @@
     return base64Chunk(await blob.arrayBuffer());
   }
   // JSONP is used ONLY for the health and random, non-sensitive request receipt.
-  function jsonp(op,params={},timeout=18000) {
+  function legacyJsonp_(op,params={},timeout=18000) {
     if(!VALID)return Promise.reject(new Error('V4 接收器尚未部署，未設定有效 /exec 網址'));
     return new Promise((resolve,reject)=>{
       const prefix='repairDirect_'+uuid().replace(/-/g,'');
@@ -273,6 +273,34 @@
       tag.async=true;tag.src=url.toString();
       document.head.appendChild(tag);
     });
+  }
+  // V58 receiver read compatibility. Fetch the existing JSONP envelope as
+  // inert data; never evaluate server text. No new endpoint or auth changes.
+  async function jsonp(op,params={},timeout=18000){
+    if(!VALID||!["health","receipt"].includes(op)||typeof fetch!=="function"||typeof AbortController!=="function"||timeout<1500)
+      return legacyJsonp_(op,params,timeout);
+    const deadline=Date.now()+timeout;
+    const prefix="repairDirect_"+uuid().replace(/-/g,"");
+    const abort=new AbortController();
+    const timer=setTimeout(()=>abort.abort(),Math.min(6500,Math.max(500,Math.floor(timeout*0.55))));
+    try{
+      const url=new URL(endpoint);
+      for(const [k,v] of Object.entries(params))url.searchParams.set(k,String(v));
+      url.searchParams.set("op",op);url.searchParams.set("prefix",prefix);url.searchParams.set("ts",String(Date.now()));
+      const r=await fetch(url.toString(),{method:"GET",mode:"cors",credentials:"omit",cache:"no-store",referrerPolicy:"no-referrer",signal:abort.signal});
+      if([401,403].includes(r.status))throw Object.assign(new Error("Google Drive 接收器拒絕連線"),{noReceiverRetry:true});
+      if(!r.ok)throw Error("Receiver HTTP "+r.status);
+      const text=(await r.text()).trim();
+      if(!text.startsWith(prefix+"(")||!text.endsWith(");"))throw Error("Invalid receiver envelope");
+      const data=JSON.parse(text.slice(prefix.length+1,-2));
+      if(!data||typeof data!=="object"||Array.isArray(data))throw Error("Invalid receiver response");
+      return data;
+    }catch(e){
+      if(e?.noReceiverRetry)throw e;
+    }finally{clearTimeout(timer);}
+    const left=deadline-Date.now();
+    if(left<=0)throw Error("Google Drive 回執逾時（"+op+"）");
+    return legacyJsonp_(op,params,left);
   }
   async function refreshFastHealth_(access){
     if(!publicGuest||Date.now()-fastHealthAt<15000)return access;
