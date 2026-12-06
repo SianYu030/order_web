@@ -15,6 +15,7 @@
   const scriptVersion="20261206-v58-dev";
   window.__mrRelayV2Ready=false;
   window.__mrTextV58Ready=false;
+  window.__mrTimeV58Ready=false;
   window.__mrRelayGateChecked=false;
   repairBtn.disabled=true;
   repairBtn.textContent="維修處理（載入中…）";
@@ -69,6 +70,7 @@
           throw new Error("V10 計時或機修管理員模組未正確載入");
         window.__mrRelayV2Ready=ping.lineRelayV2===true;
         window.__mrTextV58Ready=window.__mrRelayV2Ready&&ping.lineTextV58===true;
+        window.__mrTimeV58Ready=ping.timeV58===true;
         const hintLine=document.getElementById("lineNotifyStatus");
         if(hintLine&&window.__mrRelayV2Ready)hintLine.textContent=window.__mrTextV58Ready?"LINE 只發送文字及工單連結；原始照片與影片另行保存。":"勾選時，文字、照片及影片全部確認後，整批排入 LINE 通知。";
         const title=document.querySelector("#repairLoginModal h2");
