@@ -9,10 +9,12 @@
 (function () {
   "use strict";
   const repairBtn=document.getElementById("repairModeBtn");
-  if(!repairBtn) return;
+  const monthlyBtn=document.getElementById("monthlyModeBtn");
+  if(!repairBtn||!monthlyBtn) return;
+  monthlyBtn.disabled=true;
   const oldTitle=repairBtn.getAttribute("title")||"";
   const oldButtonLabel=repairBtn.textContent;
-  const scriptVersion="20261206-v58-compat";
+  const scriptVersion="20261206-v58-authfix";
   window.__mrRelayV2Ready=false;
   window.__mrTextV58Ready=false;
   window.__mrTimeV58Ready=false;
@@ -41,7 +43,7 @@
   }
 
   function showUnavailable(error){
-    repairBtn.disabled=true;
+    repairBtn.disabled=true;monthlyBtn.disabled=true;
     repairBtn.textContent=oldButtonLabel;
     repairBtn.setAttribute("title","維修模式暫時無法啟用，請重新整理");
     let note=document.getElementById("v10LoadNotice");
@@ -79,15 +81,13 @@
         if(title) title.textContent="機修管理員登入";
         const hint=document.querySelector("#repairLoginModal .login-demo");
         if(hint) hint.textContent="機修管理員請以個人帳號與密碼登入。登入後可自行修改密碼。";
-      }else if(ping.timerVersion) {
-        throw new Error("後端版本尚未通過 V10 相容檢查");
+      }else {
+        throw new Error("後端版本尚未通過 V10 相容檢查，禁止本機測試登入");
       }
-      // No V10 marker = the original V9 deployment is still running.
-      // Keep original V4.4.52 handlers fully unchanged.
       window.__mrRelayGateChecked=true;
       clearTimeout(retryTimer);
       document.getElementById("v10LoadNotice")?.remove();
-      repairBtn.disabled=false;
+      repairBtn.disabled=false;monthlyBtn.disabled=false;
       repairBtn.textContent=oldButtonLabel;
       if(oldTitle) repairBtn.setAttribute("title",oldTitle);
       else repairBtn.removeAttribute("title");
