@@ -12,7 +12,7 @@
   if(!repairBtn) return;
   const oldTitle=repairBtn.getAttribute("title")||"";
   const oldButtonLabel=repairBtn.textContent;
-  const scriptVersion="20261206-v58-dev";
+  const scriptVersion="20261206-v58-compat";
   window.__mrRelayV2Ready=false;
   window.__mrTextV58Ready=false;
   window.__mrTimeV58Ready=false;
