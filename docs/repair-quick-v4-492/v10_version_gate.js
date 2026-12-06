@@ -14,7 +14,7 @@
   monthlyBtn.disabled=true;
   const oldTitle=repairBtn.getAttribute("title")||"";
   const oldButtonLabel=repairBtn.textContent;
-  const scriptVersion="20261206-v58-authfix";
+  const scriptVersion="20261207-v58-manual-clock";
   window.__mrRelayV2Ready=false;
   window.__mrTextV58Ready=false;
   window.__mrTimeV58Ready=false;
