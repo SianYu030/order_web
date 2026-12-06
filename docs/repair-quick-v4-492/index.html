@@ -885,6 +885,7 @@ html:has(.video-record-controls:not([hidden])),body:has(.video-record-controls:n
           <div id="v10TimerNotice" class="hidden" role="status" style="font-size:12px;line-height:1.55;margin-top:5px"></div>
         </div>
 
+        <div id="repairDowntimeV58" hidden style="padding:14px;border:1px solid #e4b8b8;border-radius:12px;background:#fff5f5;margin:12px 0;text-align:center;color:#a32b2b"><b>設備停機時間</b><div id="repairDowntimeValueV58" style="font-weight:800;font-size:28px;font-variant-numeric:tabular-nums">--:--:--</div><div id="repairDowntimeHintV58" style="font-size:13px"></div></div>
         <div class="section-title">維修狀態與特殊狀況</div>
         <div class="current-status-box">
           <div class="current-status-row">
@@ -895,6 +896,7 @@ html:has(.video-record-controls:not([hidden])),body:has(.video-record-controls:n
         </div>
         <div class="pause-title" id="repairPauseTitle">維修途中需要暫停時才選：</div>
         <div class="repair-status-grid" id="repairStatusGrid"></div>
+        <button type="button" id="repairConfirmV58" hidden style="width:100%;padding:14px;background:#fff;color:#176843;border:1px solid #176843;border-radius:10px;font-weight:800;font-size:16px;margin:8px 0">確認修復・設備恢復運轉</button>
         <div class="follow-panel hidden" id="followPanel">
           <h3 id="followTitle">後續追蹤</h3>
           <div id="followFields"></div>
@@ -2094,7 +2096,7 @@ function renderTimeline(){
   el("repairTimeline").innerHTML=s.timeline.slice().reverse().map(x=>'<div class="timeline-item"><div class="timeline-time">'+esc(x.at)+'</div><div class="timeline-title">'+esc(x.title)+'</div><div class="timeline-detail">'+esc(x.detail||"")+'</div></div>').join("");
 }
 function renderTrackingOverview(){
-  const names=["待處理","處理中","待料","外修","待觀察","已完成"];
+  const names=["待處理","處理中","待料","外修","待觀察","待結案","已完成"];
   const counts={};names.forEach(n=>counts[n]=0);currentOrders().forEach(o=>counts[o.status]=(counts[o.status]||0)+1);
   el("trackOverview").innerHTML=names.map(n=>'<div class="track-box"><b>'+counts[n]+'</b><span>'+n+'</span></div>').join("");
 }
