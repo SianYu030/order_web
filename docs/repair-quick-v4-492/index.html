@@ -2858,7 +2858,8 @@ el("submitBtn").onclick=async()=>{
 
     // 業務關鍵流程：先建立並驗證 MR，照片接收器只影響附件。
     // 不得因 Google Drive 尚未授權就阻斷報修或 LINE 文字通知。
-    const relaySelection=relaySelection_(reportPhotos,reportMediaFiles,lineReady,"");
+    const textModeV58=lineReady&&window.__mrTextV58Ready===true;
+    const relaySelection=textModeV58?{lineMode:"relay-v2-text-v58",lineNotify:"1",linePhotoCount:String(reportPhotos.length),lineVideoCount:String(reportMediaFiles.length-reportPhotos.length)}:relaySelection_(reportPhotos,reportMediaFiles,lineReady,"");
     if(relaySelection.lineMode==="relay-v2")window.repairDraftV55?.prepare(reportMediaFiles);
     const orderRequest=jsonp_("createMobileReportTest",{
       dept:state.dept,
@@ -2923,6 +2924,11 @@ el("submitBtn").onclick=async()=>{
     const recoveryIntent=relaySelection.lineMode==="relay-v2"&&data.lineRelayEventId&&data.mediaLayout===2?recoveryV1.begin(data.orderNo,data.photoEpoch,data.lineRelayEventId,state.requestId,reportMediaFiles,2):null;
     const runLine_=async()=>{
       const began=performance.now();
+      if(textModeV58){
+        const queued=data.lineTextV58===true&&data.lineRelayEventId===data.photoEpoch;
+        stage.line=queued?"文字通知已排程（待送達）":"文字通知回執未確認";renderReportStages_();
+        return {message:queued?"｜LINE 文字通知已受理":"｜⚠️ LINE 文字通知未確認，請勿重建工單",ms:Math.round(performance.now()-began)};
+      }
       let result="｜➖ 未發送 LINE";
       if(!lineReady)return {message:result,ms:0};
       let linePhotoIds=[];
@@ -2999,7 +3005,7 @@ el("submitBtn").onclick=async()=>{
         if(window.repairDrive?.enabled){
           pendingReportMediaRetry={
             files:reportMediaFiles,orderNo:data.orderNo,
-            photoEpoch:data.photoEpoch||"",mediaLayout:data.mediaLayout===2?2:1,lineMsg:"",relayEventId:data.lineRelayEventId||"",createRequestId:state.requestId
+            photoEpoch:data.photoEpoch||"",mediaLayout:data.mediaLayout===2?2:1,lineMsg:"",relayEventId:textModeV58?"":(data.lineRelayEventId||""),createRequestId:state.requestId
           };
           el("retryReportMediaBtn").hidden=false;
           const later=el("retryReportMediaLater");
@@ -3038,7 +3044,7 @@ el("submitBtn").onclick=async()=>{
     if(pendingReportMediaRetry)pendingReportMediaRetry.lineMsg=lineResult.message;
     const totalMs=Math.round(performance.now()-requestStartAt);
     const receiptKind=pendingReportMediaRetry?(pendingReportMediaRetry.receipts?"line":"media"):
-      (stage.media==="部分失敗，需要補傳"?"media":(/⚠️/.test(lineResult.message)?"line":(relaySelection.lineMode==="relay-v2"?"queued":"done")));
+      (stage.media==="部分失敗，需要補傳"?"media":(/⚠️/.test(lineResult.message)?"line":((relaySelection.lineMode==="relay-v2"||textModeV58)?"queued":"done")));
     renderReportReceiptV39_(receiptKind,mediaReady);
     try{
       localStorage.setItem("repairSubmitDiagnosticsV1",JSON.stringify({
