@@ -368,6 +368,16 @@ function render(){
  refreshReportDepartments();
  renderMachineHistory();
  ["mrExportPpt","mrExportPng"].forEach(id=>{if($(id))$(id).disabled=pptExporting||!state.loaded||state.busy||!!state.error;});
+ if(!state.loaded){
+  const notice=$("mrFetchStatus");
+  $("mrKpis").innerHTML='<div class="mr-panel" style="grid-column:1/-1"><h3>尚未取得正式統計</h3><p class="mr-muted">目前沒有經過完整同步驗證的月報，暫不顯示件數、工時、完成率或趨勢。</p></div>';
+  $("mrPanels").innerHTML="";$("mrLists").innerHTML="";$("mrMachineHistory").hidden=true;
+  notice.className=state.busy?"mr-notice":"mr-notice alert";
+  notice.textContent=state.busy?"正在從正式工單及歷史封存更新月報…":state.error?"目前無法完整讀取月報："+state.error+"。未取得的統計不顯示為 0。":"尚未確認最新正式工單，請按「更新資料」。";
+  $("mrMonth").value=state.month;
+  $("mrDepts").querySelectorAll("button").forEach(b=>{const selected=b.dataset.dept===state.dept;b.classList.toggle("sel",selected);b.setAttribute("aria-pressed",selected)});
+  return;
+ }
  const {regular,monthly,special,open,done}=getScoped();
  const historyPending=monthly.filter(o=>o._history&&!isDone(o));
  const unknownHours=monthly.filter(o=>o._history&&o.historyHours==null).length;
