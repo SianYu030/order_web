@@ -139,3 +139,55 @@ body.monthly-open .notice{display:none}
 #monthlyMode .mr-machine-control optgroup{font-weight:700;color:#294969}
 #monthlyMode .mr-machine-control option{font-weight:400;color:#1e4268}
 @media(max-width:699px){#monthlyMode #mrMachineCategory{width:100%;min-width:0}#monthlyMode #mrMachine{max-width:none}}
+
+/* V58 report readability: scoped typography and responsive controls only. */
+#monthlyMode{font-size:15px;line-height:1.55}
+#monthlyMode .mr-title h2{font-size:28px;font-weight:900}
+#monthlyMode .mr-title p,#monthlyMode .mr-last{font-size:14px;font-weight:600;color:#405972}
+#monthlyMode .mr-control label{font-size:16px;font-weight:800}
+#monthlyMode .mr-month input,#monthlyMode .mr-dept button,#monthlyMode .mr-reload,#monthlyMode .mr-machine-control select{font-size:15px;font-weight:700;min-height:44px}
+#monthlyMode .mr-month input{width:164px;height:44px}
+#monthlyMode .mr-month button{width:44px;height:44px;flex-basis:44px}
+#monthlyMode .mr-machine-control select{height:auto}
+#monthlyMode .mr-notice{font-size:14px;font-weight:650}
+#monthlyMode .mr-kpi{padding:15px 9px;display:flex;flex-direction:column;justify-content:center;gap:3px}
+#monthlyMode .mr-kpi span{font-size:15px;font-weight:800;line-height:1.4;overflow-wrap:anywhere}
+#monthlyMode .mr-kpi strong{font-size:34px;line-height:1.3;font-weight:900;overflow-wrap:anywhere}
+#monthlyMode .mr-kpi small{font-size:13px;font-weight:600;line-height:1.5;color:#425e78}
+#monthlyMode .mr-panel h3,#monthlyMode .mr-list h3{font-size:18px;font-weight:850;line-height:1.45}
+#monthlyMode .mr-panel h3 .mr-svg-icon{width:19px;height:19px}
+#monthlyMode .mr-pair{font-size:15px;font-weight:600;line-height:1.5;padding:8px 2px;align-items:flex-start}
+#monthlyMode .mr-pair>span{min-width:0;overflow-wrap:anywhere}
+#monthlyMode .mr-pair strong{flex-shrink:0;font-weight:800;white-space:nowrap}
+#monthlyMode .mr-legend{font-size:14px;font-weight:650;color:#294969;overflow-wrap:anywhere}
+#monthlyMode .mr-donut-inner{font-size:20px}
+#monthlyMode .mr-chart text{font-size:14px;font-weight:800}
+#monthlyMode .mr-chart-labels{font-size:13px;font-weight:700}
+#monthlyMode table{font-size:14px;min-width:660px}
+#monthlyMode th{font-size:15px;font-weight:800}
+#monthlyMode td{font-weight:550}
+#monthlyMode th,#monthlyMode td{padding:10px 9px;line-height:1.55}
+#monthlyMode .mr-history-table{min-width:960px}
+#monthlyMode .mr-history-table td small{font-size:13px;font-weight:550}
+#monthlyMode .mr-flag{font-size:13px;font-weight:800}
+#monthlyMode .mr-listhead button,#monthlyMode .mr-pager button{font-size:14px;min-height:40px}
+#monthlyMode .mr-pager,#monthlyMode .mr-empty,#monthlyMode .mr-data-note,#monthlyMode .mr-muted{font-size:14px;font-weight:600;color:#465e75;line-height:1.55}
+#monthlyMode .mr-machine-summary{font-size:15px;font-weight:650}
+#monthlyMode .mr-machine-summary b{font-size:20px}
+@media(max-width:699px){
+ #monthlyMode .mr-title h2{font-size:25px}
+ #monthlyMode .mr-kpi strong{font-size:32px}
+ #monthlyMode .mr-kpi span{font-size:15px}
+ #monthlyMode .mr-panel h3,#monthlyMode .mr-list h3{font-size:18px}
+ #monthlyMode .mr-month input,#monthlyMode .mr-machine-control select{font-size:16px}
+ #monthlyMode .mr-month input{width:152px;min-width:0}
+ #monthlyMode .mr-control{gap:8px}
+ #monthlyMode .mr-control>div{max-width:100%}
+ #monthlyMode .mr-machine-control{min-width:0}
+ #monthlyMode .mr-machine-control select{width:100%;min-width:0}
+ #monthlyMode .mr-pager{flex-wrap:wrap}
+}
+@media(max-width:350px){
+ #monthlyMode .mr-month input{width:124px}
+ #monthlyMode .mr-month{gap:3px}
+}
