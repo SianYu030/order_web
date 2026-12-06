@@ -619,6 +619,21 @@ html,body{background:#f5f7f8}
 .video-preview-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
 .video-preview-actions button{min-height:45px;width:100%;margin-top:0}
 .video-remove{display:block;margin-top:10px;width:100%;min-height:42px;background:#fff;border:1px solid #c9d7e5;color:#31577c}
+
+/* V58 integrated timer, preserving the existing event handlers and element IDs. */
+#repairDetailCard .work-box{background:#142f42;color:#fff;padding:18px 12px;border:0;text-align:center;border-radius:14px;margin:12px 0 10px;font-size:14px;font-weight:650}
+#repairDetailCard #repairWork{display:block;font-size:clamp(26px,7vw,38px);line-height:1.4;color:#fff;font-variant-numeric:tabular-nums;letter-spacing:1px;margin:6px 0}
+#repairDetailCard #v10TimerNotice{color:#d6e6ef}
+#repairDetailCard #repairStartBtn:not(:disabled){background:#168348!important;color:white!important}
+#repairDetailCard #repairEndBtn:not(:disabled){background:#a8640f!important;color:white!important}
+#repairDetailCard .time-action{min-height:54px;font-size:16px;font-weight:800}
+#repairDetailCard .time-action:disabled{opacity:.65}
+#repairStatusGrid .repair-status-btn{min-height:54px;font-weight:750}
+#repairStatusGrid .repair-status-btn[data-status="待料"]{background:#fff1dc;color:#8a510a;border:1px solid #d8ab64}
+#repairStatusGrid .repair-status-btn[data-status="外修"]{background:#eaf3ff;color:#235c96;border:1px solid #a3c2e5}
+#repairStatusGrid .repair-status-btn[data-status="待觀察"]{background:#f1ebfa;color:#65458f;border:1px solid #c6b4e2}
+#repairStatusGrid .repair-status-btn:disabled{opacity:.5}
+
 </style>
 <link rel="stylesheet" href="./maintenance-report.css?v=20261127-machine-picker-v4" />
 <style id="banner-mobile-unified-v4">
@@ -861,7 +876,7 @@ html:has(.video-record-controls:not([hidden])),body:has(.video-record-controls:n
           <div class="time-box">
             <small>最近一次停止時間</small>
             <div class="time-value" id="repairEnd">--:--</div>
-            <button class="time-action done" id="repairEndBtn">⏸ 結束本次計時</button>
+            <button class="time-action done" id="repairEndBtn">■ 結束本次計時</button>
           </div>
         </div>
 
@@ -869,6 +884,23 @@ html:has(.video-record-controls:not([hidden])),body:has(.video-record-controls:n
           <br><span style="font-size:12px">08:00–12:00、13:00–17:00；午休與停止計時期間不計。</span>
           <div id="v10TimerNotice" class="hidden" role="status" style="font-size:12px;line-height:1.55;margin-top:5px"></div>
         </div>
+
+        <div class="section-title">維修狀態與特殊狀況</div>
+        <div class="current-status-box">
+          <div class="current-status-row">
+            <span class="current-status-label">目前狀態</span>
+            <strong class="current-status-value" id="repairCurrentStatus">待處理</strong>
+          </div>
+          <div class="current-status-hint" id="repairStatusHint">新工單等待機修人員開始維修。</div>
+        </div>
+        <div class="pause-title" id="repairPauseTitle">維修途中需要暫停時才選：</div>
+        <div class="repair-status-grid" id="repairStatusGrid"></div>
+        <div class="follow-panel hidden" id="followPanel">
+          <h3 id="followTitle">後續追蹤</h3>
+          <div id="followFields"></div>
+          <button class="follow-confirm" id="followConfirm">確認並建立追蹤</button>
+        </div>
+
 
         <div class="section-title" id="repairContentTitle">維修內容</div>
         <textarea id="repairContent" placeholder="例如：更換皮帶、調整張力、清潔感測器…"></textarea>
@@ -1068,23 +1100,6 @@ html:has(.video-record-controls:not([hidden])),body:has(.video-record-controls:n
             </div>
           </div>
         </div>
-
-        <div class="section-title">維修狀態</div>
-        <div class="current-status-box">
-          <div class="current-status-row">
-            <span class="current-status-label">目前狀態</span>
-            <strong class="current-status-value" id="repairCurrentStatus">待處理</strong>
-          </div>
-          <div class="current-status-hint" id="repairStatusHint">新工單等待機修人員開始維修。</div>
-        </div>
-        <div class="pause-title" id="repairPauseTitle">維修途中需要暫停時才選：</div>
-        <div class="repair-status-grid" id="repairStatusGrid"></div>
-        <div class="follow-panel hidden" id="followPanel">
-          <h3 id="followTitle">後續追蹤</h3>
-          <div id="followFields"></div>
-          <button class="follow-confirm" id="followConfirm">確認並建立追蹤</button>
-        </div>
-
 
         <div class="section-title">本頁操作紀錄</div>
         <div class="select-note" style="margin:5px 0 9px">僅顯示目前網頁已確認的操作；完整歷史仍以正式試算表「維修追蹤紀錄」為準，非完整歷史清單。</div>
@@ -3248,7 +3263,7 @@ document.addEventListener("click",function(ev){
 });
 })();
 </script>
-<script src="./v10_version_gate.js?v=20261205-v53-quiet" defer></script>
+<script src="./v10_version_gate.js?v=20261206-v58-dev" defer></script>
 <script src="./repair-drive-bridge.js?v=20261111-v4-isolated" defer></script>
 <script src="./repair-fast-intake-client.js?v=20261206-v56" defer></script>
 <script src="./repair-direct-upload.js?v=20261206-v57" defer></script>
