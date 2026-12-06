@@ -725,7 +725,7 @@ html:has(.video-record-controls:not([hidden])),body:has(.video-record-controls:n
   </header>
 
   <main class="container">
-    <div class="notice">測試版本 · 送出報修會寫入正式工單，並依勾選發送 LINE</div>
+    <div class="notice">請確認報修內容後送出，避免重複報修。</div>
 
     <div class="mode-switch">
       <button class="mode-btn active" id="reportModeBtn">報修申請</button>
@@ -1105,7 +1105,7 @@ html:has(.video-record-controls:not([hidden])),body:has(.video-record-controls:n
         </div>
 
         <div class="section-title">本頁操作紀錄</div>
-        <div class="select-note" style="margin:5px 0 9px">僅顯示目前網頁已確認的操作；完整歷史仍以正式試算表「維修追蹤紀錄」為準，非完整歷史清單。</div>
+        <div class="select-note" style="margin:5px 0 9px">此處僅顯示已確認的部分操作紀錄。</div>
         <div class="timeline" id="repairTimeline"></div>
 
         <div class="section-title">備註</div>
@@ -1155,13 +1155,11 @@ html:has(.video-record-controls:not([hidden])),body:has(.video-record-controls:n
     <input class="login-input" id="repairLoginPassword" name="password" type="password" autocomplete="off" placeholder="請輸入密碼" required>
     <div id="repairRememberBox" hidden style="margin-top:12px">
       <label for="repairRememberLogin" style="display:flex;align-items:center;gap:9px;font-size:14px;font-weight:700;color:#33485d;cursor:pointer"><input id="repairRememberLogin" type="checkbox" style="width:18px;height:18px;accent-color:#184a70">記住帳號及密碼</label>
-      <div style="font-size:12px;color:#64748b;line-height:1.5;margin:5px 0 0 27px">限個人電腦。密碼由瀏覽器保存，公用電腦勿勾選。</div>
+      <div style="font-size:12px;color:#64748b;line-height:1.5;margin:5px 0 0 27px">公用電腦請勿勾選。</div>
       <div id="repairRememberStatus" role="status" style="font-size:12px;color:#64748b;margin:5px 0 0 27px" hidden></div>
-      <div style="font-size:11px;color:#64748b;margin:4px 0 0 27px">登入模組 V43</div>
       <button id="repairFillPassword" type="button" hidden style="border:0;background:transparent;color:#184a70;text-decoration:underline;font-size:13px;padding:8px 0 0;margin-left:27px;cursor:pointer">帶入已儲存的密碼</button>
     </div>
     <div class="login-error hidden" id="repairLoginError">帳號或密碼錯誤，請重新輸入。</div>
-    <div class="login-demo">請使用正式機修管理員帳號與密碼，登入須由後端驗證。</div>
     <button class="password-btn" id="repairLoginChangePasswordBtn" type="button" style="width:100%;margin-top:12px;padding:11px">🔑 修改密碼</button>
     <div class="login-actions">
       <button class="login-cancel" id="repairLoginCancel" type="button">取消</button>
@@ -1177,7 +1175,7 @@ html:has(.video-record-controls:not([hidden])),body:has(.video-record-controls:n
     <div class="login-sub">請先確認原密碼，再設定新密碼。</div>
 
     <label class="login-label" for="changePasswordAccount">帳號</label>
-    <input class="login-input" id="changePasswordAccount" autocomplete="username" placeholder="A1702 / A2758 / 3109">
+    <input class="login-input" id="changePasswordAccount" autocomplete="username" placeholder="請輸入帳號">
 
     <label class="login-label" for="changePasswordOld">目前密碼</label>
     <input class="login-input" id="changePasswordOld" type="password" autocomplete="current-password" placeholder="請輸入目前密碼">
@@ -1190,7 +1188,7 @@ html:has(.video-record-controls:not([hidden])),body:has(.video-record-controls:n
 
     <div class="login-error hidden" id="changePasswordError"></div>
     <div class="password-success hidden" id="changePasswordSuccess">✅ 密碼已修改完成</div>
-    <div class="login-demo">V10 登入密碼由 Apps Script 後端驗證；修改成功後，其他裝置須使用新密碼重新登入。</div>
+    <div class="login-demo">修改密碼後，其他裝置須使用新密碼重新登入。</div>
 
     <div class="login-actions">
       <button class="login-cancel" id="changePasswordCancel" type="button">取消</button>
