@@ -23,7 +23,7 @@ const mrSvgIcon=(kind)=>{
  return '<svg class="mr-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" focusable="false" aria-hidden="true">'+(shapes[kind]||shapes.bars)+'</svg>';
 };
 const state={month:monthNow(),dept:"全部",machineCategory:"all",machine:"",machinePeriod:"all",machinePage:0,orders:[],syncedAt:0,error:"",loaded:false,expanded:{done:false,open:false,special:false},page:{done:0,open:0,special:0},busy:false};
-let root=null,initialised=false,loader=null;
+let root=null,initialised=false,loader=null,timeSnapshotV58=null;
 function recordDate(order){
  const time=String(order.time||"");
  const m=time.match(/(20\d{2})[\/-](\d{1,2})[\/-](\d{1,2})/);
@@ -281,11 +281,16 @@ function reportHours(o){
 // remains untouched if the authoritative event store is not connected yet.
 function timeModelV58(){
  const core=window.RepairTimeV58;
- if(!state.loaded||state.busy||state.error||!core||typeof loader?.getTimeV58!=="function")return {available:false,reason:"尚未取得正式停機／維修時間區段；不以報修到結案時間推算。"};
+ if(!state.loaded||state.busy||state.error||!core||!timeSnapshotV58)return {available:false,reason:"尚未取得正式停機／維修時間區段；不以報修到結案時間推算。"};
  try{
   const scope={month:state.month,dept:state.dept,machine:state.machine||""};
-  const snapshot=loader.getTimeV58(scope);
-  if(!snapshot||snapshot.version!==1||snapshot.verified!==true||snapshot.coverageComplete!==true||snapshot.month!==scope.month||snapshot.dept!==scope.dept||snapshot.machine!==scope.machine||!Array.isArray(snapshot.records))throw Error("時間區段來源未完整核對");
+  const source=timeSnapshotV58;
+  const matches=r=>(scope.dept==="全部"||r.dept===scope.dept)&&(!scope.machine||machineKey(r.dept,r.machineKey)===scope.machine);
+  const records=source.records.filter(matches).map(r=>({...r,machineKey:machineKey(r.dept,r.machineKey)}));
+  const tracked=new Set(records.map(r=>JSON.stringify([r.orderNo,r.epoch])));
+  const missing=state.orders.filter(o=>sameDept(o)&&sameMachine(o)&&!isSpecial(o)&&!CLOSED.has(String(o.status||"").trim())&&(orderMonth(o)===scope.month||(!o._history&&!isDone(o)&&orderMonth(o)<scope.month))&&!tracked.has(JSON.stringify([o.no,o.photoEpoch||null]))&&!records.some(r=>o._history&&r.orderNo===o.no));
+  for(const o of missing)records.push({orderNo:o.no,epoch:o.photoEpoch||null,dept:o.dept,machineKey:machineKey(o.dept,o.machine),verified:false});
+  const snapshot={asOf:source.asOf,records};
   const asOf=core.instant(snapshot.asOf);
   const cutoff=core.monthBounds(scope.month)[1];
   if(asOf>Date.now()+60000)throw Error("統計截止時間無效");
@@ -298,10 +303,10 @@ function timeModelV58(){
   return {available:true,summary:x,partial:!x.complete};
  }catch(e){return {available:false,reason:String(e?.message||"時間區段未確認")};}
 }
-function timeHoursV58(ms){return ms==null?"未取得排班":(ms/3600000).toFixed(2)+" h";}
+function timeHoursV58(ms){return ms==null?"未取得完整對照":(ms/3600000).toFixed(2)+" h";}
 function timePanelV58(m){
  if(!m.available)return '<div class="mr-panel"><h3>停機與維修時間分析</h3><p class="mr-muted">'+esc(m.reason)+'</p></div>';
- const s=m.summary,foot=m.partial?"僅已確認區段；另有 "+s.unknown.length+" 筆時間資料不完整":"依正式時間區段；跨月拆分";
+ const s=m.summary,foot=(m.partial?"僅已確認區段；另有 "+s.unknown.length+" 筆時間資料不完整":"依正式時間區段；跨月拆分")+(s.unmappedLines?"；"+s.unmappedLines+" 筆停線未有產線對照，合計暫不顯示":"");
  const rows=[["設備停機時間",s.deviceMs],["產線停線時間",s.lineMs],["有效生產停機",s.productionMs],["實際維修工時",s.workMs],["待料時間",s.waitMs.waitParts],["外修等待",s.waitMs.outsource],["待觀察時間",s.waitMs.observe]];
  return '<div class="mr-panel"><h3>停機與維修時間分析</h3><p class="mr-muted">'+esc(foot)+'</p><div class="mr-kpis">'+rows.map(([k,v])=>kpi(k,timeHoursV58(v),"",k.includes("停")?"red":"purple","")).join("")+'</div><details><summary>各廠區時間明細</summary><div style="overflow-x:auto"><table><thead><tr><th>廠區</th><th>停機(h)</th><th>停線(h)</th><th>維修(h)</th></tr></thead><tbody>'+s.departments.map(r=>'<tr>'+[r.dept,timeHoursV58(r.downtimeMs),timeHoursV58(r.lineMs),timeHoursV58(r.workMs)].map(v=>'<td>'+esc(v)+'</td>').join("")+'</tr>').join("")+'</tbody></table></div></details><details><summary>工單時間明細</summary><div style="overflow-x:auto"><table><thead><tr><th>工單</th><th>廠區</th><th>停機</th><th>停線</th><th>維修</th><th>待料</th><th>外修</th><th>待觀察</th></tr></thead><tbody>'+s.rows.map(r=>'<tr>'+[r.orderNo,r.dept,timeHoursV58(r.downtimeMs),timeHoursV58(r.lineMs),timeHoursV58(r.workMs),timeHoursV58(r.waitMs.waitParts),timeHoursV58(r.waitMs.outsource),timeHoursV58(r.waitMs.observe)].map(v=>'<td>'+esc(v)+'</td>').join("")+'</tr>').join("")+'</tbody></table></div></details></div>';
 }
@@ -445,6 +450,22 @@ async function loadHistory(token){
  }
  throw Error("歷史資料查詢逾時");
 }
+async function loadTimeSnapshotV58(token){
+ const requestId=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,"0")).join("");
+ await fetch(SYNC_API_URL,{method:"POST",mode:"no-cors",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({action:"prepareTimeV58",requestId,sessionToken:token})});
+ for(let i=0;i<20;i++){
+  if(v10AuthToken_()!==token)throw Error("登入已變更");
+  const meta=await jsonp_("timeResultV58",{requestId,part:"meta"},12000);
+  if(meta.pending){await new Promise(r=>setTimeout(r,500));continue;}
+  if(!meta.verified||!Number.isInteger(meta.parts)||meta.parts<0||meta.parts>100)throw Error("計時主檔尚未取得");
+  const parts=await Promise.all(Array.from({length:meta.parts},(_,part)=>jsonp_("timeResultV58",{requestId,part:String(part)},12000)));
+  if(parts.some((p,i)=>p.pending||p.part!==i||!Array.isArray(p.records)))throw Error("計時主檔不完整");
+  const records=parts.flatMap(p=>p.records);if(records.length!==meta.count)throw Error("計時件數不符");
+  if(v10AuthToken_()!==token)throw Error("登入已變更");
+  return {asOf:meta.asOf,records};
+ }
+ throw Error("計時資料查詢逾時");
+}
 async function reload(){
  if(state.busy||!loader)return;
  state.busy=true;state.error="";render();
@@ -455,17 +476,18 @@ async function reload(){
   const live=records.filter(o=>o&&typeof o==="object"&&/^MR20\d{8}$/.test(String(o.no||"")));
   const token=typeof v10AuthToken_==="function"?v10AuthToken_():"";
   if(!token)throw Error("請重新登入以查詢歷史維修資料");
-  const history=await loadHistory(token);
+  const [history,times]=await Promise.all([loadHistory(token),window.__mrTimeV58Ready?loadTimeSnapshotV58(token).catch(()=>null):Promise.resolve(null)]);
   if(v10AuthToken_()!==token)throw Error("登入狀態已變更，請重新查詢");
   state.orders=mergeReportOrders(live,history);
+  timeSnapshotV58=times;
   state.loaded=true;state.syncedAt=Date.now();state.error="";
  }catch(err){state.error=String(err?.message||err||"同步失敗");}
  finally{state.busy=false;render();}
 }
 window.maintenanceReport={
- clear(){window.maintenancePpt?.close();state.orders=[];state.machineCategory="all";state.machine="";state.machinePage=0;state.loaded=false;state.error="";render();},
+ clear(){window.maintenancePpt?.close();timeSnapshotV58=null;state.orders=[];state.machineCategory="all";state.machine="";state.machinePage=0;state.loaded=false;state.error="";render();},
  open(options){
-  loader=options;make();
+  loader=options;timeSnapshotV58=null;make();
   state.orders=[];state.loaded=false;state.error="";render();
   // Existing cache may appear only as a clearly marked fallback.
   const cache=loader?.get?.();
