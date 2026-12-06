@@ -861,6 +861,7 @@ html:has(.video-record-controls:not([hidden])),body:has(.video-record-controls:n
           <button class="backbtn" id="repairBack">← 工單列表</button>
         </div>
         <div class="kv" id="repairKV"></div>
+        <section hidden id="repairReportMediaV58" style="border:1px solid #b7cfe0;background:#f3f8fc;border-radius:12px;padding:12px;margin:14px 0"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><strong style="color:#1e4c70">📎 原始報修照片及影片</strong><button type="button" class="backbtn" id="repairReportMediaRefreshV58">↻ 更新</button></div><p id="repairReportMediaStatusV58" style="font-size:13px;color:#546b80"></p><div id="repairReportMediaGridV58"></div><div id="repairReportMediaViewerV58"></div></section>
 
         <div class="section-title" id="repairTechTitle">機修處理人</div>
         <div class="repair-tech-box" id="repairTechnician">—</div>
@@ -1698,6 +1699,7 @@ el("repairLoginUser").textContent="—";
 function switchMode(mode){
   cameraContextRevision_++;
   if(mode==="repair" && !repairAuth){showRepairLogin();return;}
+  if(mode!=="repair")window.repairMediaV58?.clear();
   const isReport=mode==="report";
   const isRepair=mode==="repair";
   const isMonthly=mode==="monthly";
@@ -1785,6 +1787,7 @@ async function deleteLiveOrder_(o,btn){
 }
 
 function renderRepairOrders(){
+  window.repairMediaV58?.clear();
   el("repairListCard").classList.remove("hidden");
   el("repairDetailCard").classList.add("hidden");
   renderTrackingOverview();
@@ -1836,7 +1839,8 @@ function openRepairOrder(o){
   repairState.order=o;repairState.store=s;repairState.type=s.type;repairState.classification=s.classification;repairState.status=s.status;repairState.pendingStatus="";
   el("repairListCard").classList.add("hidden");el("repairDetailCard").classList.remove("hidden");
   el("repairNo").textContent=o.no;el("repairMeta").textContent=o.dept+"｜"+o.machine;
-  el("repairKV").innerHTML='<div class="k">報修時間</div><div>'+o.time+'</div><div class="k">報修人</div><div>'+o.person+'</div><div class="k">是否停機</div><div>'+o.stop+'</div><div class="k">緊急程度</div><div>'+o.level+'</div><div class="k">異常描述</div><div>'+o.issue+'</div>';
+  el("repairKV").innerHTML='<div class="k">報修時間</div><div>'+esc(o.time)+'</div><div class="k">報修人</div><div>'+esc(o.person)+'</div><div class="k">是否停機</div><div>'+esc(o.stop)+'</div><div class="k">緊急程度</div><div>'+esc(o.level)+'</div><div class="k">異常描述</div><div>'+esc(o.issue)+'</div>';
+  window.repairMediaV58?.open(o);
   el("repairContent").value=s.content;el("repairNote").value=s.note;
   repairPhotoFiles=[];
   el("repairPhoto").value="";
@@ -3272,6 +3276,7 @@ document.addEventListener("click",function(ev){
 });
 })();
 </script>
+<script src="./repair-media-view-v58.js?v=20261206-v58-dev" defer></script>
 <script src="./repair-deeplink-v58.js?v=20261206-v58-dev" defer></script>
 <script src="./v10_version_gate.js?v=20261206-v58-dev" defer></script>
 <script src="./repair-drive-bridge.js?v=20261111-v4-isolated" defer></script>
