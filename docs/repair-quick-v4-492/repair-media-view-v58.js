@@ -5,7 +5,8 @@ const endpoint="https://ppjbjenlzbpatzoabzxr.supabase.co/functions/v1/repair-med
 let generation=0,controller=null,current=null,ticket=null,ticketFlight=null;
 let viewRevision=0,videoAbort=null,videoObjectUrl=null,videoWatch=null;
 let gallery=null;
-const posterUrls=new Map();
+const posterUrls=new Map();let cachedVideo=null;
+function clearCachedVideo(){cachedVideo=null;}
 function clearPosters(){for(const p of posterUrls.values())URL.revokeObjectURL(p);posterUrls.clear();}
 function previewUrl(file){const key=photoCacheKey(file);if(posterUrls.has(key))return posterUrls.get(key);const p=file.preview;if(!p||!['image/jpeg','image/png','image/webp'].includes(p.mime)||!Number.isInteger(p.bytes)||p.bytes<1||p.bytes>131072||typeof p.base64!=='string'||p.base64.length>174764)return null;try{const b=Uint8Array.from(atob(p.base64),c=>c.charCodeAt(0));if(b.length!==p.bytes)return null;const src=URL.createObjectURL(new Blob([b],{type:p.mime}));posterUrls.set(key,src);return src;}catch{return null;}}
 function updateVideoPoster(file,video,g,order,token){if(!validContext(g,order,token)||!video.videoWidth||!video.videoHeight)return;const key=photoCacheKey(file);if(posterUrls.has(key))return;try{const c=document.createElement('canvas'),scale=Math.min(1,360/Math.max(video.videoWidth,video.videoHeight));c.width=Math.max(1,Math.round(video.videoWidth*scale));c.height=Math.max(1,Math.round(video.videoHeight*scale));c.getContext('2d').drawImage(video,0,0,c.width,c.height);c.toBlob(blob=>{if(!blob||!validContext(g,order,token)||posterUrls.has(key))return;const src=URL.createObjectURL(blob);posterUrls.set(key,src);for(const im of document.querySelectorAll('#repairReportMediaGridV58 img[data-video-poster]'))if(im.dataset.videoPoster===key){im.src=src;im.hidden=false;im.parentElement.querySelector('[data-poster-placeholder]')?.remove();}},'image/jpeg',.78);}catch{}}
@@ -23,7 +24,7 @@ const by=id=>document.getElementById(id);
 function validContext(g,order,token){try{return generation===g&&current===order&&repairAuth&&v10AuthToken_()===token&&repairState.order?.no===order.no&&repairState.order?.photoEpoch===order.photoEpoch&&!by("repairDetailCard").classList.contains("hidden")&&!by("repairMode").classList.contains("hidden")}catch{return false}}
 function clear(){
  closeGallery(false);
- generation++;controller?.abort();controller=null;current=null;ticket=null;clearPhotoCache();clearPosters();
+ generation++;controller?.abort();controller=null;current=null;ticket=null;clearPhotoCache();clearPosters();clearCachedVideo();
  const box=by("repairReportMediaV58"),grid=by("repairReportMediaGridV58"),viewer=by("repairReportMediaViewerV58");
  if(grid)grid.replaceChildren();stopViewer(viewer);
  if(box)box.hidden=true;
@@ -163,7 +164,7 @@ async function view(file,order,token,g,download=false){
    const loading=()=>{clearTimeout(videoWatch);videoWatch=setTimeout(()=>{if(still()&&item.readyState<2)videoInfo.textContent="影片尚未載入完成，請重新開啟或下載原始檔。";},20000);};
    item.addEventListener("loadeddata",()=>{if(still()){clearTimeout(videoWatch);videoInfo.textContent="影片已就緒，點擊播放。";updateVideoPoster(file,item,g,order,token);}});
    item.addEventListener("playing",()=>{if(still()){clearTimeout(videoWatch);videoInfo.textContent="";}});
-   if(file.size<=32*1048576){const ac=new AbortController();videoAbort=ac;try{const blob=await fetchMediaBytes(file,order,token,g,revision,(n,total)=>{if(still())videoInfo.textContent="正在讀取影片 "+Math.round(n/total*100)+"%…";},ac.signal);if(!still()||ac.signal.aborted)return;videoObjectUrl=URL.createObjectURL(blob);item.src=videoObjectUrl;item.load();loading();}catch(e){if(still()&&!ac.signal.aborted){videoInfo.textContent="影片讀取失敗，請重新開啟或下載原始檔。";ticket=null;}}}else{item.src=url(t.ticket,"file",file.id);item.load();loading();}
+   if(file.size<=32*1048576){const ac=new AbortController();videoAbort=ac;try{const key=photoCacheKey(file),blob=cachedVideo?.key===key?cachedVideo.blob:await fetchMediaBytes(file,order,token,g,revision,(n,total)=>{if(still())videoInfo.textContent="正在讀取影片 "+Math.round(n/total*100)+"%…";},ac.signal);if(!still()||ac.signal.aborted)return;cachedVideo={key,blob};videoObjectUrl=URL.createObjectURL(blob);item.src=videoObjectUrl;item.load();loading();}catch(e){if(still()&&!ac.signal.aborted){videoInfo.textContent="影片讀取失敗，請重新開啟或下載原始檔。";ticket=null;}}}else{item.src=url(t.ticket,"file",file.id);item.load();loading();}
   }
  }catch(e){if(validContext(g,order,token))status("附件讀取未確認："+e.message)}
 }
@@ -171,7 +172,7 @@ function scrollPreview_(viewer){if(typeof viewer.scrollIntoView==="function")vie
 function status(s){const n=by("repairReportMediaStatusV58");if(n)n.textContent=s;}
 async function load(){
  const order=current;if(!order)return;const g=++generation;let token;
- closeGallery(false);controller?.abort();clearPhotoCache();clearPosters();controller=new AbortController();const signal=controller.signal;ticket=null;
+ closeGallery(false);controller?.abort();clearPhotoCache();clearPosters();clearCachedVideo();controller=new AbortController();const signal=controller.signal;ticket=null;
  try{token=v10AuthToken_();}catch(e){status("請先登入機修管理員");return;}
  const grid=by("repairReportMediaGridV58"),viewer=by("repairReportMediaViewerV58");grid.replaceChildren();stopViewer(viewer);status("正在查詢報修及維修附件…");
  try{
