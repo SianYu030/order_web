@@ -2,9 +2,11 @@
 (function(){
 "use strict";
 const endpoint="https://ppjbjenlzbpatzoabzxr.supabase.co/functions/v1/repair-media-view-v58";
-let generation=0,controller=null,current=null,ticket=null;
+let generation=0,controller=null,current=null,ticket=null,ticketFlight=null;
 let viewRevision=0,videoAbort=null,videoObjectUrl=null,videoWatch=null;
-const photoCache=new Map();let photoCacheBytes=0;
+const photoCache=new Map();let photoCacheBytes=0,photoActive=0;const photoQueue=[];
+function drainPhotoQueue(){while(photoActive<2&&photoQueue.length){const job=photoQueue.shift();if(job.signal.aborted){job.reject(Error("讀取已取消"));continue;}photoActive++;Promise.resolve().then(job.run).then(job.resolve,job.reject).finally(()=>{photoActive--;drainPhotoQueue();});}}
+function queuePhoto(run,signal){return new Promise((resolve,reject)=>{photoQueue.push({run,signal,resolve,reject});drainPhotoQueue();});}
 function clearPhotoCache(){for(const x of photoCache.values())if(x.objectUrl)URL.revokeObjectURL(x.objectUrl);photoCache.clear();photoCacheBytes=0;}
 function photoCacheKey(file){return file.id+":"+file.size+":"+file.mime;}
 function releaseVideo(){viewRevision++;videoAbort?.abort();videoAbort=null;clearTimeout(videoWatch);videoWatch=null;if(videoObjectUrl){URL.revokeObjectURL(videoObjectUrl);videoObjectUrl=null;}}
@@ -34,7 +36,14 @@ async function getTicket(order,token,g){
  }
  throw Error("附件授權逾時");
 }
-async function fresh(order,token,g){if(ticket&&ticket.expiresAt>Date.now()+25000)return ticket;ticket=await getTicket(order,token,g);return ticket;}
+async function fresh(order,token,g){
+ if(!validContext(g,order,token))throw Error("工單已切換");
+ if(ticket&&ticket.expiresAt>Date.now()+25000)return ticket;
+ if(ticketFlight?.g===g)return ticketFlight.promise;
+ const flight={g,promise:null};ticketFlight=flight;
+ flight.promise=(async()=>{try{const t=await getTicket(order,token,g);if(!validContext(g,order,token))throw Error("工單已切換");ticket=t;return t;}finally{if(ticketFlight===flight)ticketFlight=null;}})();
+ return flight.promise;
+}
 async function fetchMediaBytes(file,order,token,g,revision,progress,signal){
  const active=()=>!signal.aborted&&(revision===null||revision===viewRevision)&&validContext(g,order,token);
  const get=async(start,end)=>{if(!active())throw Error("讀取已取消");let t=await fresh(order,token,g);if(!active())throw Error("讀取已取消");const ctrl=new AbortController(),abort=()=>ctrl.abort();signal.addEventListener("abort",abort,{once:true});const timer=setTimeout(abort,55000);try{const options={cache:"no-store",signal:ctrl.signal,referrerPolicy:"no-referrer",headers:start==null?{}:{Range:"bytes="+start+"-"+end}};let r=await fetch(url(t.ticket,"file",file.id),options);if(r.status===401&&active()){if(ticket===t)ticket=null;t=await fresh(order,token,g);if(!active())throw Error("讀取已取消");r=await fetch(url(t.ticket,"file",file.id),options);}const mime=(r.headers.get("Content-Type")||"").split(";")[0];if(mime!==file.mime)throw Error("影片格式回應不符");if(start==null){if(r.status!==200)throw Error("完整影片讀取失敗");}else if(r.status!==206||r.headers.get("Content-Range")!=="bytes "+start+"-"+end+"/"+file.size)throw Error("影片分段回應不符");const b=await r.blob();if(b.size!==(start==null?file.size:end-start+1))throw Error("影片長度不符");return b;}finally{clearTimeout(timer);signal.removeEventListener("abort",abort);}};
@@ -46,8 +55,9 @@ async function fetchMediaBytes(file,order,token,g,revision,progress,signal){
 async function photoSource(file,order,token,g,signal){
  const key=photoCacheKey(file),hit=photoCache.get(key);if(hit)return hit.promise;
  const entry={objectUrl:null,promise:null};photoCache.set(key,entry);
- entry.promise=(async()=>{try{const blob=await fetchMediaBytes(file,order,token,g,null,()=>{},signal);if(signal.aborted||!validContext(g,order,token)||photoCache.get(key)!==entry)throw Error("讀取已取消");
- if(photoCacheBytes+blob.size>64*1048576)throw Error("照片預覽容量已滿，請更新附件清單");
+ entry.promise=(async()=>{try{const blob=await queuePhoto(()=>fetchMediaBytes(file,order,token,g,null,()=>{},signal),signal);if(signal.aborted||!validContext(g,order,token)||photoCache.get(key)!==entry)throw Error("讀取已取消");
+ while(photoCacheBytes+blob.size>64*1048576){const old=Array.from(photoCache.entries()).find(([k,v])=>k!==key&&v.objectUrl);if(!old)break;URL.revokeObjectURL(old[1].objectUrl);photoCacheBytes-=old[1].size;photoCache.delete(old[0]);}
+ if(photoCacheBytes+blob.size>64*1048576)throw Error("照片預覽容量已滿，請下載原始檔");entry.size=blob.size;
  entry.objectUrl=URL.createObjectURL(blob);photoCacheBytes+=blob.size;return entry.objectUrl;
  }catch(e){if(photoCache.get(key)===entry)photoCache.delete(key);throw e;}})();return entry.promise;
 }
@@ -56,7 +66,7 @@ async function view(file,order,token,g,download=false){
  if(!validContext(g,order,token))return;
  if(!download)stopViewer(viewer);const revision=viewRevision;
  try{
-  const t=await fresh(order,token,g);
+  const t=!download&&file.mime.startsWith("image/")&&photoCache.has(photoCacheKey(file))&&ticket?ticket:await fresh(order,token,g);
   if(!validContext(g,order,token)||(!download&&revision!==viewRevision))return;
   if(download){const a=make("a");a.href=url(t.ticket,"file",file.id,true);a.rel="noreferrer";a.referrerPolicy="no-referrer";a.download=file.name;a.target="_blank";document.body.appendChild(a);a.click();a.remove();return;}
   const title=make("div",file.kind+"｜"+(file.size/1048576).toFixed(1)+" MB");title.style.fontWeight="700";viewer.appendChild(title);
