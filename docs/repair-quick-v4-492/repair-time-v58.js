@@ -18,7 +18,7 @@
  function ledger(events,asOf){
    asOf=instant(asOf);must(Array.isArray(events)&&events.length,'EVENTS_REQUIRED');
    let last=-Infinity,created=false,status='待處理',work=null,down=null,wait=null,restored=false,closed=false;
-   const workSegments=[],downtime=[],waitSegments=[],seen=new Set();
+   const workSegments=[],manualWork=[],downtime=[],waitSegments=[],seen=new Set();
    const endWork=t=>{if(work!==null){workSegments.push([work,t]);work=null}};
    const endWait=t=>{if(wait){waitSegments.push({kind:wait.kind,start:wait.at,end:t});wait=null}};
    const endDown=t=>{if(down){downtime.push({...down,end:t});down=null}};
@@ -28,6 +28,7 @@
      switch(e.kind){
        case 'start':must(work===null,'ALREADY_RUNNING');endWait(t);work=t;status='處理中';restored=false;break;
        case 'pause':must(work!==null,'NOT_RUNNING');endWork(t);status='處理中';break;
+       case 'manualDuration':must(work===null,'ALREADY_RUNNING');must(['待處理','處理中'].includes(status),'INVALID_MANUAL_STATUS');must(Number.isSafeInteger(e.minutes)&&e.minutes>=1&&e.minutes<=1440,'INVALID_MANUAL_DURATION');manualWork.push({at:t,ms:e.minutes*60000});if(status==='待處理')status='處理中';break;
        case 'waitParts':case 'outsource':case 'observe':
          must(status==='處理中'||(status==='外修'&&e.kind==='observe'),'INVALID_WAIT_TRANSITION');
          must(typeof e.detail==='string'&&e.detail.trim(),'FOLLOWUP_REQUIRED');endWork(t);endWait(t);wait={kind:e.kind,at:t};status={waitParts:'待料',outsource:'外修',observe:'待觀察'}[e.kind];restored=false;break;
@@ -43,7 +44,7 @@
    if(work!==null)workSegments.push([work,asOf]);
    if(down)downtime.push({...down,end:asOf});
    if(wait)waitSegments.push({kind:wait.kind,start:wait.at,end:asOf});
-   return {status,activeWork,activeDown,workSegments,downtime,waitSegments};
+   return {status,activeWork,activeDown,workSegments,manualWork,downtime,waitSegments};
  }
  function monthSummary(records,month,asOf,productionSchedule){
    const [start,end]=monthBounds(month),cut=Math.min(end,instant(asOf));must(cut>=start,'MONTH_IN_FUTURE');must(Array.isArray(records),'RECORDS_REQUIRED');
@@ -51,12 +52,12 @@
    const add=(map,key,xs)=>map.set(key,[...(map.get(key)||[]),...xs]);
    const waitTotals={waitParts:0,outsource:0,observe:0};
    let workMs=0,deviceMs=0,productionMs=0,lineMs=0,unmappedLines=0;
-   for(const r of records){must(typeof r.orderNo==='string'&&r.orderNo,'ORDER_REQUIRED');const identity=JSON.stringify([r.orderNo,r.epoch||'legacy']);must(!recordIds.has(identity),'DUPLICATE_ORDER_GENERATION');recordIds.add(identity);if(!r.verified||!r.events?.length){unknown.push(r.orderNo);continue}const events=r.events.filter(e=>instant(e.at)<=cut);if(!events.length)continue;const l=ledger(events,cut);const works=clip(l.workSegments,start,cut),w=scheduled(works,standardWork);const d=clip(l.downtime.map(x=>[x.start,x.end]),start,cut),line=clip(l.downtime.filter(x=>x.impact==='line').map(x=>[x.start,x.end]),start,cut);
+   for(const r of records){must(typeof r.orderNo==='string'&&r.orderNo,'ORDER_REQUIRED');const identity=JSON.stringify([r.orderNo,r.epoch||'legacy']);must(!recordIds.has(identity),'DUPLICATE_ORDER_GENERATION');recordIds.add(identity);if(!r.verified||!r.events?.length){unknown.push(r.orderNo);continue}const events=r.events.filter(e=>instant(e.at)<=cut&&instant(e.at)<end);if(!events.length)continue;const l=ledger(events,cut);const works=clip(l.workSegments,start,cut),w=scheduled(works,standardWork)+l.manualWork.filter(x=>x.at>=start&&x.at<end&&x.at<=cut).reduce((n,x)=>n+x.ms,0);const d=clip(l.downtime.map(x=>[x.start,x.end]),start,cut),line=clip(l.downtime.filter(x=>x.impact==='line').map(x=>[x.start,x.end]),start,cut);
      const key=r.deviceId,lk=r.lineId;if(d.length)must(key,'DEVICE_ID_REQUIRED');if(line.length&&!lk)unmappedLines++;
      if(d.length)add(machines,key,d);if(line.length&&lk)add(lines,lk,line);
      const dep=String(r.dept||'未分類');if(!deptMap.has(dep))deptMap.set(dep,{workMs:0,devices:new Map(),lines:new Map(),unmappedLines:0});const de=deptMap.get(dep);de.workMs+=w;if(d.length)add(de.devices,key,d);if(line.length&&lk)add(de.lines,lk,line);if(line.length&&!lk)de.unmappedLines++;
      workMs+=w;const wt={waitParts:0,outsource:0,observe:0};for(const k of Object.keys(wt)){wt[k]=sum(clip(l.waitSegments.filter(x=>x.kind===k).map(x=>[x.start,x.end]),start,cut));waitTotals[k]+=wt[k]}
-     if(w||d.length||line.length||Object.values(wt).some(Boolean))rows.push({orderNo:r.orderNo,epoch:r.epoch||null,dept:dep,workMs:w,downtimeMs:sum(d),lineMs:sum(line),productionDowntimeMs:productionSchedule?scheduled(d,productionSchedule):null,waitMs:wt});
+     if(w||d.length||line.length||Object.values(wt).some(Boolean)||(instant(events[0].at)>=start&&instant(events[0].at)<end)||l.activeWork||l.activeDown){const last=k=>events.filter(e=>e.kind===k).slice(-1)[0]?.at??null;rows.push({orderNo:r.orderNo,epoch:r.epoch||null,dept:dep,machineKey:r.machineKey||"",status:l.status,reportedAt:events[0].at,restoredAt:last("confirmRepair"),closedAt:last("close"),activeDown:l.activeDown,activeWork:l.activeWork,workMs:w,downtimeMs:sum(d),lineMs:sum(line),productionDowntimeMs:productionSchedule?scheduled(d,productionSchedule):null,waitMs:wt});}
    }
    for(const xs of machines.values()){deviceMs+=sum(xs);if(productionSchedule)productionMs+=scheduled(xs,productionSchedule)}
    for(const xs of lines.values())lineMs+=sum(xs);
