@@ -5,6 +5,10 @@ const endpoint="https://ppjbjenlzbpatzoabzxr.supabase.co/functions/v1/repair-med
 let generation=0,controller=null,current=null,ticket=null,ticketFlight=null;
 let viewRevision=0,videoAbort=null,videoObjectUrl=null,videoWatch=null;
 let gallery=null,activeVideoCard=null;
+let recentMedia=null,recentTimer=null;
+function clearRecentMedia(){clearTimeout(recentTimer);recentTimer=null;recentMedia=null;}
+function rememberMedia(){try{if(!current||!repairAuth||!current.photoEpoch)return;const token=v10AuthToken_(),photos=new Map();for(const [key,e] of photoCache)if(e.blob&&e.objectUrl)photos.set(key,e.blob);const video=cachedVideo?.blob?cachedVideo:null;if(!photos.size&&!video)return;clearRecentMedia();recentMedia={no:current.no,epoch:current.photoEpoch,token,photos,video,expires:Date.now()+60000};recentTimer=setTimeout(clearRecentMedia,60000);}catch{clearRecentMedia();}}
+function restoreRecentMedia(order,token,files){const saved=recentMedia;clearRecentMedia();if(!saved||saved.expires<=Date.now()||saved.no!==order.no||saved.epoch!==order.photoEpoch||saved.token!==token)return;const authorized=new Set(files.map(photoCacheKey));for(const [key,blob] of saved.photos){if(!authorized.has(key)||photoCacheBytes+blob.size>64*1048576)continue;const objectUrl=URL.createObjectURL(blob);photoCache.set(key,{blob,objectUrl,size:blob.size,promise:Promise.resolve(objectUrl)});photoCacheBytes+=blob.size;}if(saved.video&&authorized.has(saved.video.key))cachedVideo=saved.video;}
 const posterUrls=new Map();let cachedVideo=null;
 function clearCachedVideo(){cachedVideo=null;}
 function clearPosters(){for(const p of posterUrls.values())URL.revokeObjectURL(p);posterUrls.clear();}
@@ -27,7 +31,8 @@ const categories=["報修照片","報修影片","維修照片","維修影片"];
 function groupAttachments(files){const groups=Object.fromEntries(categories.map(k=>[k,[]]));for(const f of files){if(!categories.includes(f.kind)||typeof f.mime!=="string"||!(f.kind.endsWith("照片")?f.mime.startsWith("image/"):f.mime.startsWith("video/")))throw Error("附件分類不符");groups[f.kind].push(f);}return groups;}
 const by=id=>document.getElementById(id);
 function validContext(g,order,token){try{return generation===g&&current===order&&repairAuth&&v10AuthToken_()===token&&repairState.order?.no===order.no&&repairState.order?.photoEpoch===order.photoEpoch&&!by("repairDetailCard").classList.contains("hidden")&&!by("repairMode").classList.contains("hidden")}catch{return false}}
-function clear(){
+function clear(preserve=false){
+ if(preserve===true)rememberMedia();else clearRecentMedia();
  closeGallery(false);
  generation++;controller?.abort();controller=null;current=null;ticket=null;clearPhotoCache();clearPosters();clearCachedVideo();
  const box=by("repairReportMediaV58"),grid=by("repairReportMediaGridV58"),viewer=by("repairReportMediaViewerV58");
@@ -93,7 +98,7 @@ async function photoSource(file,order,token,g,signal,priority=false){
  const entry={objectUrl:null,promise:null};photoCache.set(key,entry);
  entry.promise=(async()=>{try{const blob=await queuePhoto(()=>fetchMediaBytes(file,order,token,g,null,()=>{},signal),signal,key,priority);if(signal.aborted||!validContext(g,order,token)||photoCache.get(key)!==entry)throw Error("讀取已取消");
  while(photoCacheBytes+blob.size>64*1048576){const old=Array.from(photoCache.entries()).find(([k,v])=>k!==key&&v.objectUrl&&k!==gallery?.activeKey);if(!old)break;URL.revokeObjectURL(old[1].objectUrl);photoCacheBytes-=old[1].size;photoCache.delete(old[0]);}
- if(photoCacheBytes+blob.size>64*1048576)throw Error("照片預覽容量已滿，請下載原始檔");entry.size=blob.size;
+ if(photoCacheBytes+blob.size>64*1048576)throw Error("照片預覽容量已滿，請下載原始檔");entry.size=blob.size;entry.blob=blob;
  entry.objectUrl=URL.createObjectURL(blob);photoCacheBytes+=blob.size;return entry.objectUrl;
  }catch(e){if(photoCache.get(key)===entry)photoCache.delete(key);throw e;}})();return entry.promise;
 }
@@ -190,28 +195,41 @@ async function load(){
   const a=await r.json();if(!r.ok||!a.ok||a.orderNo!==order.no||a.epoch!==(order.photoEpoch||"")||!Array.isArray(a.files))throw Error("附件清單未確認");
   if(!validContext(g,order,token))return;
   const groups=groupAttachments(a.files);
+  restoreRecentMedia(order,token,a.files);
   status(a.files.length?"報修 "+(groups["報修照片"].length+groups["報修影片"].length)+" 件｜維修 "+(groups["維修照片"].length+groups["維修影片"].length)+" 件":"目前未找到已歸檔的附件；可能尚在同步或未上傳。");
   for(const kind of categories){const group=groups[kind],label=kind.endsWith("照片")?"照片":"影片";
    const title=make("div",kind+"（"+group.length+"）");title.style.cssText="font-weight:800;margin-top:12px;color:#234e6e";grid.appendChild(title);
    if(!group.length){const empty=make("p","目前無已歸檔附件");empty.style.cssText="font-size:13px;color:#657887;margin:4px 0 8px";grid.appendChild(empty);continue;}
-   const row=make("div");row.style.cssText="display:grid;grid-template-columns:repeat("+ (label==="照片"?3:1) +",minmax(0,1fr));gap:8px;margin:8px 0";
+   const row=make("div");row.style.cssText="display:grid;grid-template-columns:"+(label==="照片"?"repeat(3,minmax(0,1fr))":"repeat(auto-fit,minmax(min(100%,240px),1fr))")+";gap:8px;margin:8px 0;align-items:start";
    group.forEach((file,i)=>{
     const b=make("button");b.type="button";b.style.cssText="display:flex;flex-direction:column;align-items:center;gap:5px;background:#fff;border:1px solid #b7cfe0;border-radius:9px;padding:7px;min-height:48px;color:#234e6e;font-weight:700";
-    if(label==="照片"){const im=make("img");im.decoding="async";im.referrerPolicy="no-referrer";im.alt=kind+" "+(i+1);im.style.cssText="width:100%;aspect-ratio:1;object-fit:cover;border-radius:5px;background:#e3edf4";im.onerror=()=>{im.remove()};const thumb=previewUrl(file);if(thumb){b.appendChild(im);im.src=thumb;}else if(!["image/heic","image/heif"].includes(file.mime)){b.appendChild(im);photoSource(file,order,token,g,signal).then(src=>{if(validContext(g,order,token)&&!signal.aborted)im.src=src;}).catch(()=>{if(validContext(g,order,token))im.remove();});}}
+    if(label==="照片"){
+      const tile=make("div");tile.style.cssText="position:relative;width:100%;aspect-ratio:1;overflow:hidden;border-radius:5px;background:#e3edf4;display:grid;place-items:center";
+      const note=make("span","讀取中…");note.style.cssText="font-size:12px;color:#546b80;text-align:center;padding:3px";
+      const im=make("img");im.decoding="async";im.referrerPolicy="no-referrer";im.alt="";im.hidden=true;im.style.cssText="width:100%;height:100%;object-fit:cover;position:absolute;inset:0";tile.append(note,im);b.appendChild(tile);
+      const alive=()=>validContext(g,order,token)&&!signal.aborted;
+      const failed=()=>{if(alive()){im.hidden=true;note.hidden=false;note.textContent="點擊查看照片";}};
+      const original=()=>{photoSource(file,order,token,g,signal).then(src=>{if(alive()){im.onerror=failed;im.src=src;}}).catch(failed);};
+      im.onload=()=>{if(alive()){im.hidden=false;note.hidden=true;}};
+      const thumb=previewUrl(file);if(thumb){im.onerror=original;im.src=thumb;}else if(!["image/heic","image/heif"].includes(file.mime))original();else failed();
+    }
     if(label==="影片"){const frame=make("div");frame.style.cssText="position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;border-radius:7px;background:#162b3b;display:grid;place-items:center";const im=make("img");im.alt="";im.dataset.videoPoster=photoCacheKey(file);im.style.cssText="width:100%;height:100%;object-fit:contain;position:absolute;inset:0";const poster=previewUrl(file);if(poster){im.src=poster;im.hidden=false;}else{im.hidden=true;const fallback=make("span","影片");fallback.dataset.posterPlaceholder="1";fallback.style.cssText="position:absolute;bottom:8px;left:8px;color:#d5e5ed;font-size:12px";frame.appendChild(fallback);}frame.appendChild(im);const play=make("span","▶");play.setAttribute("aria-hidden","true");play.style.cssText="position:relative;display:grid;place-items:center;width:48px;height:48px;border-radius:50%;background:#132735c9;border:1px solid #ffffff80;color:white;font-size:23px;padding-left:3px;box-sizing:border-box";frame.appendChild(play);b.appendChild(frame);}
     if(label==="影片"){b.style.justifyContent="center";b.style.textAlign="center";b.style.paddingBlock="10px";b.style.lineHeight="1.35";}
     const caption=make("span",kind+" "+(i+1));
     if(label==="影片"){caption.style.cssText="display:block;line-height:1.35;margin:0;padding:0;text-align:center";}
     b.appendChild(caption);
     if(label==="照片"){b.onclick=()=>openGallery(group,i,order,token,g,b);row.appendChild(b);}
-    else{const wrap=make("div"),host=make("div");wrap.style.cssText="min-width:0;width:100%;max-width:480px;box-sizing:border-box;border:1px solid #b7cfe0;border-radius:9px;padding:7px;background:#fff";b.style.width="100%";b.style.border="0";b.style.padding="0";host.hidden=true;host.style.cssText="min-width:0;box-sizing:border-box;width:100%;padding:0;background:#fff";b.setAttribute("aria-expanded","false");wrap.append(b,host);row.appendChild(wrap);const card={host,trigger:b,label:kind+" "+(i+1)};b.onclick=()=>view(file,order,token,g,false,card);}
+    else{const wrap=make("div"),host=make("div");wrap.style.cssText="min-width:0;width:100%;box-sizing:border-box;border:1px solid #b7cfe0;border-radius:9px;padding:7px;background:#fff";b.style.width="100%";b.style.border="0";b.style.padding="0";host.hidden=true;host.style.cssText="min-width:0;box-sizing:border-box;width:100%;padding:0;background:#fff";b.setAttribute("aria-expanded","false");wrap.append(b,host);row.appendChild(wrap);const card={host,trigger:b,label:kind+" "+(i+1)};b.onclick=()=>view(file,order,token,g,false,card);}
    });grid.appendChild(row);
   }
  }catch(e){if(validContext(g,order,token))status("尚未取得原始附件："+e.message+"。請按重新整理。")}
 }
 function open(order){
- clear();if(!window.__mrMediaV58Ready||!order?._live)return;current=order;by("repairReportMediaV58").hidden=false;
- by("repairReportMediaRefreshV58").onclick=()=>load();void load();
+ // Reuse only a short-lived, same-session, same-generation cache after a new authorized list.
+ if(current){clear(true);}else if(recentMedia&&(recentMedia.no!==order?.no||recentMedia.epoch!==order?.photoEpoch))clearRecentMedia();
+ if(!window.__mrMediaV58Ready||!order?._live){clear();return;}current=order;by("repairReportMediaV58").hidden=false;
+ by("repairReportMediaRefreshV58").onclick=()=>{clearRecentMedia();load();};void load();
 }
-window.repairMediaV58={open,clear};
+window.repairMediaV58={open,clear,suspend:()=>clear(true)};
+window.addEventListener('pagehide',()=>clear());
 })();
