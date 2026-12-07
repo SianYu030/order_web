@@ -191,3 +191,18 @@ body.monthly-open .notice{display:none}
  #monthlyMode .mr-month input{width:124px}
  #monthlyMode .mr-month{gap:3px}
 }
+
+/* V58: readable monthly time details; keep tables inside their own scroll region. */
+#monthlyMode .mr-time-order-list{grid-column:1/-1;min-width:0}
+#monthlyMode .mr-time-order-table{min-width:1080px}
+#monthlyMode .mr-time-order-table th:nth-child(3){min-width:170px}
+#monthlyMode .mr-time-order-table td:nth-child(3){overflow-wrap:anywhere}
+#monthlyMode .mr-time-order-table td:not(:nth-child(3)){white-space:nowrap}
+#monthlyMode .mr-work-value{color:#164f82;font-weight:800}
+#monthlyMode .mr-down-value{color:#a82e28;font-weight:800}
+#monthlyMode .mr-kpis{grid-template-columns:repeat(auto-fit,minmax(125px,1fr))}
+#monthlyMode .mr-kpi strong{font-size:clamp(22px,2.2vw,34px)}
+@media(max-width:699px){
+ #monthlyMode .mr-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #monthlyMode .mr-kpi strong{font-size:25px}
+}
