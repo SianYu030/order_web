@@ -588,7 +588,7 @@
     }
     return {prime,take,clear(){prepared=null;}};
   }
-  async function uploadOne(file,mr,kind,onPart,photoEpoch,mediaLayout=1,chunkBytes=CHUNK,withStart=task=>task(),fastAllowed=false,sessionKey=null) {
+  async function uploadOne(file,mr,kind,onPart,photoEpoch,mediaLayout=1,chunkBytes=CHUNK,withStart=task=>task(),fastAllowed=false,sessionKey=null,preparedSession=null) {
     if(!file||!file.size)throw new Error('附件空白');
     if(!/^MR20\d{8}$/.test(mr))throw new Error('正式 MR 工單號不合法，不能上傳');
     const identity=attachmentIdentity_(mr,photoEpoch,mediaLayout);
@@ -604,6 +604,7 @@
     let session=await withStart(async()=>{
       let session=null;
       old=identity?storageGet(key):null;
+      if(preparedSession){if(!old||old!==preparedSession.sessionId)throw Error('批次工作階段識別不一致');return preparedSession;}
     if(old){
       try{session=await retryBusy_(()=>command('query',{sessionId:old},65000))}
       catch(err){throw new Error('原附件續傳狀態尚未確認，已保留原工作階段，不會重建或重複上傳：'+String(err?.message||err));}
@@ -698,19 +699,22 @@
     const keys=mediaKeys_(list,identity,kind);
     const batchKey='repairDirectBatchV2_'+JSON.stringify([identity,keys]);
     const pending=storageGet(batchKey);
-    const ready=allowFast&&access.fastIntakeReady&&access.fastBatchV2&&window.__mrRelayV2Ready===true&&window.repairFastIntakeV1?.uploadBatch;
-    if(!ready){if(pending)throw Error('原批次回執尚未確認，暫停重建附件');return null;}
+    const cloudReady=allowFast&&access.fastIntakeReady&&access.fastBatchV2&&window.__mrRelayV2Ready===true&&window.repairFastIntakeV1?.uploadBatch;
+    const directReady=!allowFast&&kind==='報修照片'&&receiverFastCaps.batch===true;
+    const mode=cloudReady?'cloud':directReady?'direct':null;
+    if(!mode){if(pending)throw Error('原批次回執尚未確認，暫停重建附件');return null;}
     if(!pending&&keys.some(k=>storageGet(k)))return null; // Existing sessions recover via the audited per-file path.
     let response;
     if(pending){
       const saved=JSON.parse(pending);
+      if((saved.mode||'cloud')!==mode)throw Error('原批次使用不同傳輸方式，請保留原工作階段');
       if(!/^[a-f0-9-]{36}$/i.test(saved.rid))throw Error('批次工作階段識別不完整，停止重建');
       const r=await jsonp('receipt',{rid:saved.rid},16000);
       if(!r||r.pending)throw Error('原批次建立回執尚未確認，請勿重送工單');
       if(r.ok!==true){storageDel(batchKey);throw Error(r.error||'批次建立未確認')}
       response=r.result;
     }else{
-      const rid=uuid(),record=JSON.stringify({rid});
+      const rid=uuid(),record=JSON.stringify({rid,mode});
       storageSet(batchKey,record);
       if(storageGet(batchKey)!==record)return null;
       response=await command('guestFastBatchStartV2',{meta:JSON.stringify({orderNo:mr,epoch,items:metas})},115000,rid);
@@ -727,6 +731,15 @@
     if(new Set(sessions.filter(Boolean).map(r=>r.sessionId)).size!==sessions.filter(Boolean).length)throw Error('批次工作階段重複');
     storageDel(batchKey);
     if(sessions.filter(Boolean).length!==list.length)throw Error('部分批次工作階段未建立，已保留成功項目，請補傳原工單');
+    // Text-only LINE reports may batch the existing Drive sessions without
+    // using the fast-intake queue (which currently expects report media LINE dispatch).
+    if(mode==='direct'){
+      let verified=0;const noStart=task=>task();
+      return uploadOrderedPairs_(list,async(file,i)=>{
+        const result=await uploadOne(file,mr,metas[i].mediaKind,()=>{},epoch,layout,negotiatedChunk_(access),noStart,false,keys[i],sessions[i]);
+        verified++;onProgress?.(Math.min(verified+1,list.length),list.length,{phase:'verify',verified});return result;
+      },2);
+    }
     // Mark every session BEFORE cloud reservation, so ambiguous network failures never switch transport.
     for(const k of keys){storageSet(k+':fast-intake-v1','1');if(storageGet(k+':fast-intake-v1')!=='1')throw Error('無法保留直傳續傳狀態')}
     const entries=list.map((file,i)=>({file,sessionId:sessions[i].sessionId}));
