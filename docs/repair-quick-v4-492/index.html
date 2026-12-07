@@ -1891,6 +1891,7 @@ function repairStatusHint_(v){
   if(v==="待料")return "缺零件／材料，暫停維修與工時計時；到料後按「恢復維修」。";
   if(v==="外修")return "廠內暫時無法處理，等待廠商維修；回廠／到場後按「恢復維修」。";
   if(v==="待觀察")return "已處理但需持續觀察運轉；若再處理，按「恢復維修」。";
+  if(v==="待結案")return "設備修復已確認，停機與維修計時已停止，請完成結案。";
   if(v==="已完成")return "工單已完成結案。";
   return "";
 }
@@ -3315,7 +3316,7 @@ document.addEventListener("click",function(ev){
 </script>
 <script src="./repair-media-view-v58.js?v=20261207-v66-early-poster" defer></script>
 <script src="./repair-deeplink-v58.js?v=20261206-v58-compat" defer></script>
-<script src="./v10_version_gate.js?v=20261207-v67-timer-feedback" defer></script>
+<script src="./v10_version_gate.js?v=20261207-v68-close-flow" defer></script>
 <script src="./repair-drive-bridge.js?v=20261111-v4-isolated" defer></script>
 <script src="./repair-fast-intake-client.js?v=20261206-v56" defer></script>
 <script src="./repair-direct-upload.js?v=20261207-v59-direct-batch" defer></script>
