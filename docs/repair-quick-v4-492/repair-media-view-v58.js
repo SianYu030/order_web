@@ -98,7 +98,7 @@ async function fresh(order,token,g){
 function fastReadUrl_(t,file){
  const u=new URL(url(t.ticket,"read",file.id));u.searchParams.set("size",String(file.size));u.searchParams.set("mime",file.mime);return u.href;
 }
-async function fetchMediaBytes(file,order,token,g,revision,progress,signal){
+async function fetchMediaBytes(file,order,token,g,revision,progress,signal,onChunk=null){
  const batch=new AbortController(),abort=()=>batch.abort();signal.addEventListener("abort",abort,{once:true});if(signal.aborted)abort();
  const active=()=>!batch.signal.aborted&&(revision===null||revision===viewRevision)&&validContext(g,order,token);
  const get=async(start,end)=>{
@@ -119,12 +119,49 @@ async function fetchMediaBytes(file,order,token,g,revision,progress,signal){
  try{
   const chunk=4*1048576;
   if(file.size<=chunk){const b=await get(null,null);if(!active())throw Error("讀取已取消");progress(file.size,file.size);return b;}
-  const ranges=[];for(let pos=0;pos<file.size;pos+=chunk)ranges.push([pos,Math.min(file.size-1,pos+chunk-1)]);
+  const ranges=[];for(let pos=0;pos<file.size;){const n=pos===0&&onChunk?2*1048576:chunk,end=Math.min(file.size-1,pos+n-1);ranges.push([pos,end]);pos=end+1;}
   const chunks=new Array(ranges.length);let cursor=0,done=0;
-  async function lane(){while(cursor<ranges.length){const i=cursor++,[a,b]=ranges[i];const blob=await get(a,b);if(!active())throw Error("讀取已取消");chunks[i]=blob;done+=blob.size;progress(done,file.size);}}
+  async function lane(){while(cursor<ranges.length){const i=cursor++,[a,b]=ranges[i];const blob=await get(a,b);if(!active())throw Error("讀取已取消");chunks[i]=blob;done+=blob.size;progress(done,file.size);if(onChunk)onChunk(i,blob);}}
   try{await Promise.all(Array.from({length:Math.min(3,ranges.length)},lane));}catch(e){batch.abort();throw e;}
   if(!active()||done!==file.size)throw Error("附件讀取未完成");return new Blob(chunks,{type:file.mime});
  }finally{signal.removeEventListener("abort",abort);}
+}
+// Progressive playback is opportunistic: only fragmented AVC MP4 with an
+// init segment at the beginning, using exactly the same authorized byte reads.
+function fragmentedCodec_(bytes){
+ const dv=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength),tag=i=>String.fromCharCode(...bytes.subarray(i,i+4));let start=-1,end=-1,fragment=false;
+ for(let p=0;p+8<=bytes.length;){const n=dv.getUint32(p),t=tag(p+4);if(n<8||p+n>bytes.length)break;if(t==="moov"){start=p+8;end=p+n;}if(t==="moof"&&start>=0){fragment=true;break;}p+=n;}
+ if(!fragment||start<0||end-start>128*1024)return null;
+ const find=t=>{for(let i=start;i+8<=end;i++)if(tag(i)===t)return i;return -1;};const avc=find("avcC");if(avc<0||find("mvex")<0||find("hvcC")>=0||bytes[avc+4]!==1)return null;
+ const codec="avc1."+[bytes[avc+5],bytes[avc+6],bytes[avc+7]].map(n=>n.toString(16).padStart(2,"0")).join("");
+ return 'video/mp4; codecs="'+codec+(find("mp4a")>=0?", mp4a.40.2":"")+'"';
+}
+function progressiveVideo_(item,signal,still){
+ let source=null,buffer=null,objectUrl=null,failed=false,ended=false,next=0,chain=Promise.resolve();const pending=new Map();
+ const active=()=>!failed&&!signal.aborted&&still();
+ function detach(){if(!objectUrl)return;const u=objectUrl;objectUrl=null;if(videoObjectUrl===u)videoObjectUrl=null;URL.revokeObjectURL(u);}
+ function fail(){failed=true;pending.clear();if(source?.readyState==="open")try{source.endOfStream();}catch{}detach();}
+ const abort=()=>fail();signal.addEventListener("abort",abort,{once:true});
+ function wait(target,name,action,ms=6000){
+  return new Promise((resolve,reject)=>{let done=false;const finish=err=>{if(done)return;done=true;clearTimeout(timer);target.removeEventListener(name,ok);target.removeEventListener("error",bad);target.removeEventListener("abort",bad);signal.removeEventListener("abort",bad);err?reject(err):resolve();};const ok=()=>finish(),bad=()=>finish(Error("串流已中斷"));const timer=setTimeout(bad,ms);target.addEventListener(name,ok,{once:true});target.addEventListener("error",bad,{once:true});target.addEventListener("abort",bad,{once:true});signal.addEventListener("abort",bad,{once:true});try{if(!active())bad();else action?.();}catch(e){finish(e);}});
+ }
+ async function append(blob){
+  if(!active())return;const data=await blob.arrayBuffer();if(!active())return;
+  if(!source){const codec=fragmentedCodec_(new Uint8Array(data));if(!codec||!MediaSource.isTypeSupported(codec)){fail();return;}
+   source=new MediaSource();objectUrl=URL.createObjectURL(source);videoObjectUrl=objectUrl;
+   await wait(source,"sourceopen",()=>{item.src=objectUrl;item.load();},3500);if(!active())return;buffer=source.addSourceBuffer(codec);
+  }
+  await wait(buffer,"updateend",()=>buffer.appendBuffer(data),6000);
+ }
+ function push(i,blob){
+  if(!active())return;pending.set(i,blob);
+  while(pending.has(next)){const b=pending.get(next);pending.delete(next++);chain=chain.then(()=>append(b)).catch(()=>fail());}
+ }
+ async function finish(){
+  await chain;if(!active()||!source||!buffer)return false;
+  try{if(source.readyState==="open")source.endOfStream();ended=true;if(item.readyState<2)await wait(item,"loadeddata",null,2500);if(item.error||!active())throw Error("串流未確認");return true;}catch{fail();return false;}finally{signal.removeEventListener("abort",abort);}
+ }
+ return {push,finish,fail};
 }
 async function photoSource(file,order,token,g,signal,priority=false){
  const key=photoCacheKey(file),hit=photoCache.get(key);if(hit){if(priority)prioritizePhoto(key);return hit.promise;}
@@ -208,9 +245,20 @@ async function view(file,order,token,g,download=false,card=null){
   if(isVideo){
    const still=()=>revision===viewRevision&&validContext(g,order,token);
    const loading=()=>{clearTimeout(videoWatch);videoWatch=setTimeout(()=>{if(still()&&item.readyState<2)videoInfo.textContent="影片尚未載入完成，請重新開啟或下載原始檔。";},20000);};
-   item.addEventListener("loadeddata",()=>{if(still()){clearTimeout(videoWatch);videoInfo.textContent="影片已就緒，點擊播放。";updateVideoPoster(file,item,g,order,token);if(card){const play=item.play();if(play&&typeof play.catch==="function")play.catch(()=>{});}}},{once:true});
+   item.addEventListener("loadeddata",()=>{if(still()){clearTimeout(videoWatch);videoInfo.textContent="影片已就緒，點擊播放。";updateVideoPoster(file,item,g,order,token);if(card){const play=item.play();if(play&&typeof play.catch==="function")play.catch(()=>{});}}});
    item.addEventListener("playing",()=>{if(still()){clearTimeout(videoWatch);videoInfo.textContent="";}});
-   if(file.size<=32*1048576){const ac=new AbortController();videoAbort=ac;try{const key=photoCacheKey(file),blob=cachedVideo?.key===key?cachedVideo.blob:await fetchMediaBytes(file,order,token,g,revision,(n,total)=>{if(still())videoInfo.textContent="正在讀取影片 "+Math.round(n/total*100)+"%…";},ac.signal);if(!still()||ac.signal.aborted)return;cachedVideo={key,blob};videoObjectUrl=URL.createObjectURL(blob);item.src=videoObjectUrl;item.load();loading();}catch(e){if(still()&&!ac.signal.aborted){videoInfo.textContent="影片讀取失敗，請重新開啟或下載原始檔。";ticket=null;}}}else{item.src=url(t.ticket,"file",file.id);item.load();loading();}
+   if(file.size<=32*1048576){
+    const ac=new AbortController();videoAbort=ac;let stream=null;let fallbackDone=false;
+    try{const key=photoCacheKey(file),hit=cachedVideo?.key===key?cachedVideo.blob:null;
+     if(!hit&&file.mime==="video/mp4"&&file.size>4*1048576&&typeof MediaSource!=="undefined"&&typeof MediaSource.isTypeSupported==="function")stream=progressiveVideo_(item,ac.signal,still);
+     const blob=hit||await fetchMediaBytes(file,order,token,g,revision,(n,total)=>{if(still()&&item.paused)videoInfo.textContent="正在讀取影片 "+Math.round(n/total*100)+"%…";},ac.signal,stream?stream.push:null);
+     if(!still()||ac.signal.aborted){stream?.fail();return;}cachedVideo={key,blob};
+     const useBlob=()=>{if(fallbackDone||!still()||ac.signal.aborted)return;fallbackDone=true;const resume=item.currentTime||0,wasPlaying=!item.paused;stream?.fail();if(videoObjectUrl)URL.revokeObjectURL(videoObjectUrl);videoObjectUrl=URL.createObjectURL(blob);item.addEventListener("loadedmetadata",()=>{if(still()&&resume>0&&Number.isFinite(item.duration))try{item.currentTime=Math.min(resume,item.duration);}catch{}if(still()&&wasPlaying)item.play()?.catch(()=>{});},{once:true});item.src=videoObjectUrl;item.load();loading();};
+     const played=stream?await stream.finish():false;
+     if(!still()||ac.signal.aborted)return;
+     if(!played)useBlob();else{item.addEventListener("error",useBlob,{once:true});if(item.error)useBlob();}
+    }catch(e){stream?.fail();if(still()&&!ac.signal.aborted){videoInfo.textContent="影片讀取失敗，請重新開啟或下載原始檔。";ticket=null;}}
+   }else{item.src=url(t.ticket,"file",file.id);item.load();loading();}
   }
  }catch(e){if(revision===viewRevision&&validContext(g,order,token)){if(card){stopViewer(legacyViewer);}status("附件讀取未確認："+e.message)}}
 }
