@@ -35,7 +35,7 @@ async function fresh(order,token,g){if(ticket&&ticket.expiresAt>Date.now()+25000
 async function fetchVideoBytes(file,order,token,g,revision,progress,signal){
  const active=()=>!signal.aborted&&revision===viewRevision&&validContext(g,order,token);
  const get=async(start,end)=>{if(!active())throw Error("讀取已取消");const t=await fresh(order,token,g);if(!active())throw Error("讀取已取消");const ctrl=new AbortController(),abort=()=>ctrl.abort();signal.addEventListener("abort",abort,{once:true});const timer=setTimeout(abort,55000);try{const r=await fetch(url(t.ticket,"file",file.id),{cache:"no-store",signal:ctrl.signal,referrerPolicy:"no-referrer",headers:start==null?{}:{Range:"bytes="+start+"-"+end}});const mime=(r.headers.get("Content-Type")||"").split(";")[0];if(mime!==file.mime)throw Error("影片格式回應不符");if(start==null){if(r.status!==200)throw Error("完整影片讀取失敗");}else if(r.status!==206||r.headers.get("Content-Range")!=="bytes "+start+"-"+end+"/"+file.size)throw Error("影片分段回應不符");const b=await r.blob();if(b.size!==(start==null?file.size:end-start+1))throw Error("影片長度不符");return b;}finally{clearTimeout(timer);signal.removeEventListener("abort",abort);}};
- try{const blob=await get(null,null);if(!active())throw Error("讀取已取消");return blob;}catch(e){if(!active())throw e;}
+ if(file.size<=8*1048576){try{const blob=await get(null,null);if(!active())throw Error("讀取已取消");return blob;}catch(e){if(!active())throw e;}}
  const chunks=[];let pos=0;const chunk=2*1048576;
  while(pos<file.size){const end=Math.min(file.size-1,pos+chunk-1);const b=await get(pos,end);if(!active())throw Error("讀取已取消");chunks.push(b);pos=end+1;progress(pos,file.size);}
  return new Blob(chunks,{type:file.mime});
@@ -43,11 +43,11 @@ async function fetchVideoBytes(file,order,token,g,revision,progress,signal){
 async function view(file,order,token,g,download=false){
  const viewer=by("repairReportMediaViewerV58");
  if(!validContext(g,order,token))return;
+ if(!download)stopViewer(viewer);const revision=viewRevision;
  try{
   const t=await fresh(order,token,g);
-  if(!validContext(g,order,token))return;
+  if(!validContext(g,order,token)||(!download&&revision!==viewRevision))return;
   if(download){const a=make("a");a.href=url(t.ticket,"file",file.id,true);a.rel="noreferrer";a.referrerPolicy="no-referrer";a.download=file.name;a.target="_blank";document.body.appendChild(a);a.click();a.remove();return;}
-  stopViewer(viewer);const revision=viewRevision;
   const title=make("div",file.kind+"｜"+(file.size/1048576).toFixed(1)+" MB");title.style.fontWeight="700";viewer.appendChild(title);
   const item=make(file.mime.startsWith("video/")?"video":"img");item.referrerPolicy="no-referrer";item.style.cssText="display:block;width:100%;max-height:62vh;object-fit:contain;border-radius:9px;background:#132735;margin:8px 0";
   const isVideo=item.tagName==="VIDEO";let videoInfo=null;
