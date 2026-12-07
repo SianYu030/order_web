@@ -620,6 +620,25 @@ html,body{background:#f5f7f8}
 .video-preview-actions button{min-height:45px;width:100%;margin-top:0}
 .video-remove{display:block;margin-top:10px;width:100%;min-height:42px;background:#fff;border:1px solid #c9d7e5;color:#31577c}
 
+/* V62: desktop timer cards share a row; operation controls span both columns. */
+@media(min-width:1100px){
+ #repairDetailCard #mrTimerLayout{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:stretch}
+ #repairDetailCard #mrTimerWorkCol{display:contents}
+ #repairDetailCard #mrTimerLayout .work-box,#repairDetailCard #mrTimerLayout #repairDowntimeV58:not([hidden]){grid-row:1;min-width:0;min-height:154px;margin:0!important;padding:16px 12px!important;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.5}
+ #repairDetailCard #mrTimerLayout .work-box{grid-column:1}
+ #repairDetailCard #mrTimerLayout #repairDowntimeV58:not([hidden]){grid-column:2}
+ #repairDetailCard #mrTimerLayout .work-box>br{display:none}
+ #repairDetailCard #mrTimerLayout .work-box>span:not([hidden]){display:block}
+ #repairDetailCard #mrTimerLayout #repairWork,#repairDetailCard #mrTimerLayout #repairDowntimeValueV58{font-size:clamp(24px,2.8vw,32px);font-weight:850;letter-spacing:0;line-height:1.4;margin:6px 0;max-width:100%;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+ #repairDetailCard #mrTimerLayout #repairDowntimeValueV58{font-size:clamp(24px,2.8vw,32px)!important}
+ #repairDetailCard #mrTimerLayout #repairDowntimeHintV58,#repairDetailCard #mrTimerLayout #v10TimerNotice{font-size:12px!important;line-height:1.55}
+ #repairDetailCard #mrTimerLayout .time-grid,#repairDetailCard #mrTimerLayout #mrTimerWorkCol>details{grid-column:1/-1;margin:0;min-width:0}
+ #repairDetailCard #mrTimerLayout .time-box{display:flex;flex-direction:column;align-items:center;text-align:center;min-width:0}
+ #repairDetailCard #mrTimerLayout .time-action{width:100%;margin-top:auto}
+ #repairDetailCard #mrTimerLayout #repairDowntimeV58[hidden],#repairDetailCard #mrTimerWorkCol>details[hidden]{display:none!important}
+ #repairDetailCard #mrTimerLayout:has(#repairDowntimeV58[hidden]){grid-template-columns:minmax(0,1fr)}
+}
+
 /* V58 integrated timer, preserving the existing event handlers and element IDs. */
 #repairDetailCard .work-box{background:#142f42;color:#fff;padding:18px 12px;border:0;text-align:center;border-radius:14px;margin:12px 0 10px;font-size:14px;font-weight:650}
 #repairDetailCard #repairWork{display:block;font-size:clamp(26px,7vw,38px);line-height:1.4;color:#fff;font-variant-numeric:tabular-nums;letter-spacing:1px;margin:6px 0}
