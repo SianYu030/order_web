@@ -16,10 +16,13 @@ V10 工時同步前端；手動計時需經正式 GS manual-v1 能力確認。
   function timerError_(e){if(!busy)timerFeedback_("warn",String(e?.message||e));}
   function timerActionLabel_(){return actionLabels[activeTimerAction]||"維修資料";}
   function timerLocked_(){return busy||dialogBusy||timerUncertain;}
+  function validManualDraft_(){return selectedTimerMode==="manual"&&byId("mrManualMode").value==="manualDuration"&&durationMinutes_()!==null;}
+  function canClose_(s){if(!s?.v10Ready||busy||dialogBusy||timerUncertain||savingRepair_||s.status==="已完成")return false;if(s.timeV58){return s.timeV58.verified===true&&(["處理中","待觀察","外修","待結案"].includes(s.status)||(s.status==="待處理"&&validManualDraft_()));}return s.status==="處理中";}
+  function canConfirm_(s){return !!(s?.v10Ready&&s.timeV58?.verified&&["處理中","外修","待觀察"].includes(s.status));}
   function timerLockControls_(){
     const locked=timerLocked_();
     for(const id of ["repairStartBtn","repairEndBtn","completeRepairBtn","repairConfirmV58","saveRepairBtn","followConfirm","mrTimerAutoMode","mrTimerManualMode"]){const b=byId(id);if(b&&locked)b.disabled=true;}
-    document.querySelectorAll("#repairStatusGrid button").forEach(b=>b.disabled=locked);
+    document.querySelectorAll("#repairStatusGrid button").forEach(b=>b.disabled=locked||savingRepair_);
     if(locked&&busy){if(activeTimerAction==="start")byId("repairStartBtn").textContent="正在開始維修…";if(activeTimerAction==="pause")byId("repairEndBtn").textContent="正在停止計時…";}
   }
   function timerConfirm_(title,message,yesText){
@@ -132,7 +135,7 @@ V10 工時同步前端；手動計時需經正式 GS manual-v1 能力確認。
     const duration=x.mode==="manualDuration";
     byId("mrManualDurationBox").hidden=!duration;byId("mrManualClockBox").hidden=duration;
     byId("mrManualSaveHint").textContent=duration?"登錄日期："+taipeiLocal(Date.now()).slice(0,10)+"；儲存或確認修復時記錄。":"自動扣除午休及非計時時段，儲存或結案時一併記錄。";
-    if(duration){const n=x.manualMinutes,fmt=v=>Math.floor(v/60)+"時"+String(v%60).padStart(2,"0")+"分";const saved=Math.floor(Math.max(0,Number(r?.accumulatedMs)||0)/60000);byId("mrManualPreview").textContent=n===null?"請輸入本次維修小時或分鐘":"本次新增："+fmt(n)+"　｜　儲存後累計："+fmt(saved+n);return;}
+    if(duration){syncCompleteButton_();const n=x.manualMinutes,fmt=v=>Math.floor(v/60)+"時"+String(v%60).padStart(2,"0")+"分";const saved=Math.floor(Math.max(0,Number(r?.accumulatedMs)||0)/60000);byId("mrManualPreview").textContent=n===null?"請輸入本次維修小時或分鐘":"本次新增："+fmt(n)+"　｜　儲存後累計："+fmt(saved+n);return;}
     const date=v=>v?new Date(v+":00+08:00").getTime():NaN;
     const start=x.mode==="manualStop"?Date.parse(r?.activeStartIso||""):date(x.manualStartAt);
     const stop=x.mode==="manualStart"?Date.now():date(x.manualStopAt);
@@ -152,7 +155,7 @@ V10 工時同步前端；手動計時需經正式 GS manual-v1 能力確認。
   function syncManual_(){
     const s=repairState.store,r=latestState,id=repairState.order?.no||"";
     const allowed=!!(s?.v10Ready&&r?.orderNo===id&&r.manualTimerVersion==="manual-v1"&&s.status!=="已完成"&&s.status!=="待結案");
-    manualSupported=allowed;chooseTimerMode_(selectedTimerMode);if(!allowed)return;
+    manualSupported=allowed;chooseTimerMode_(selectedTimerMode);if(!allowed){syncCompleteButton_();return;}
     const select=byId("mrManualMode"),active=!!s.activeStart,old=select.value;
     const duration=r.manualDurationVersion==="duration-v1";
     byId("mrTimerAutoMode").disabled=busy||savingRepair_;
@@ -211,25 +214,27 @@ V10 工時同步前端；手動計時需經正式 GS manual-v1 能力確認。
     if(!btn||!s)return;
     // A close operation is available only after a verified V10 read,
     // never while another timer write is in flight.
-    btn.disabled=busy||savingRepair_||!s.v10Ready||s.status==="已完成"||["待料","外修","待觀察","待處理"].includes(s.status)||(s.timeV58&&(!s.timeV58.verified||s.status!=="待結案"));
-    const confirmBtn=byId("repairConfirmV58");if(confirmBtn){confirmBtn.hidden=!s.timeV58;confirmBtn.disabled=busy||savingRepair_||!s.v10Ready||!s.timeV58?.verified||!["處理中","外修","待觀察"].includes(s.status);}
+    btn.disabled=!canClose_(s);
+    btn.textContent=s.status==="已完成"?"✓ 已完成結案":s.status==="待結案"?"✓ 正式結案":"✓ 維修完成・結案";
+    const note=btn.nextElementSibling;if(note?.classList.contains("complete-note"))note.textContent=s.status==="待料"?"待料工單請先恢復維修；完成後再結案。":s.status==="待處理"?"請先開始維修或輸入本次實際工時。":s.status==="已完成"?"本工單已正式結案。":"確認設備已修復並填寫維修內容後，即可結案。";
+    const confirmBtn=byId("repairConfirmV58");if(confirmBtn){confirmBtn.hidden=!s.timeV58;confirmBtn.disabled=timerLocked_()||savingRepair_||!canConfirm_(s);}
     if(s.timeV58&&(!s.timeV58.verified||s.status==="待結案")){byId("repairStartBtn").disabled=true;byId("repairEndBtn").disabled=true;}
   }
   function validateRepairFields_(){
     const type=byId("repairTypeSelect").value;
     const classification=byId("repairClassSelect").value;
     if(!type){
-      alert("請先選擇維修類型，再儲存或結案。");
+      timerFeedback_("warn","請先選擇維修類型，再儲存或結案。");
       byId("repairTypeSelect").focus();
       return false;
     }
     if(type==="故障維修"&&!classification){
-      alert("維修類型是「故障維修」，請先選擇故障分類。");
+      timerFeedback_("warn","維修類型是「故障維修」，請先選擇故障分類。");
       byId("repairClassSelect").focus();
       return false;
     }
     if(!byId("repairContent").value.trim()){
-      alert("結案前請填寫維修內容，說明本次實際完成的工作。");
+      timerFeedback_("warn","結案前請填寫維修內容，說明本次實際完成的工作。");
       byId("repairContent").focus();
       return false;
     }
@@ -256,6 +261,7 @@ V10 工時同步前端；手動計時需經正式 GS manual-v1 能力確認。
   function present(r){
     const o=repairState.order,s=repairState.store;
     if(!o||!s||o.no!==r.orderNo||(o.photoEpoch&&r.photoEpoch!==o.photoEpoch))return;
+    if(r.timeV58?.pending){if(!busy){s.v10Ready=false;timerUncertain=true;timerFeedback_("warn","維修資料正在核對，請重新開啟工單確認。");timerLockControls_();}return;}
     latestState=r;latestStateAt=Date.now();
     s.v10Ready=true;s.status=r.status;s.timeV58=r.timeV58||null;
     renderDowntimeV58_();
@@ -294,7 +300,7 @@ V10 工時同步前端；手動計時需經正式 GS manual-v1 能力確認。
     if(!order||!order._live||!currentRepairUser)throw Error("請先登入並選擇正式工單");
     busy=true;activeTimerAction=event;timerLockControls_();
     const clickedAt=Date.now();
-    let confirmed=false,refreshFailed=false,pendingKey="",pending=null,matchedResponse=null,writeRejected=false;
+    let confirmed=false,refreshFailed=false,pendingKey="",pending=null,matchedResponse=null,writeRejected=false,rejectionMessage="";
     const id=order.no;
     const sameOrder=()=>repairState.order===order&&repairState.order?.no===id;
     const matches=r=>r?.ok===true&&r.orderNo===id&&(!order.photoEpoch||r.photoEpoch===order.photoEpoch)&&String(r.timerVersion||"").startsWith("V10-timer-")&&r.lastOperationId===pending?.operationId&&(!r.timeV58||r.timeV58.verified===true);
@@ -353,7 +359,7 @@ V10 工時同步前端；手動計時需經正式 GS manual-v1 能力確認。
           operationId:pending.operationId,expectedLastOperationId:pending.expectedLastOperationId,photoEpoch:order.photoEpoch||"",
           technician:currentRepairUser,sessionToken,detail,nextDate,...extra,...(pending.manualPayload||{}),...(pending.relaySelection||{}),
           ...(event==="close"?{lineMode:"",lineNotify:"0",linePhotoCount:"0",lineVideoCount:"0"}:{})})})
-        .then(async r=>r.ok?await r.json():null).then(r=>{if(matches(r)){matchedResponse=r;return r;}if(r?.ok===false)writeRejected=true;return null;}).catch(()=>null);
+        .then(async r=>r.ok?await r.json():null).then(r=>{if(matches(r)){matchedResponse=r;return r;}if(r?.ok===false){writeRejected=true;rejectionMessage=String(r.error||r.message||"").slice(0,160);}return null;}).catch(()=>null);
       const direct=writeRequest.then(r=>r||never);
       let state=await Promise.race([direct,wait(1600).then(()=>null)]);
       const deadline=Date.now()+30000;
@@ -367,7 +373,7 @@ V10 工時同步前端；手動計時需經正式 GS manual-v1 能力確認。
         if(writeRejected&&state?.ok===true&&state.orderNo===id&&(!order.photoEpoch||state.photoEpoch===order.photoEpoch)&&(!state.timeV58||state.timeV58.verified===true)){
           if(sameOrder())present(state);
           if(state.lastOperationId&&state.lastOperationId!==pending.expectedLastOperationId&&state.lastOperationId!==pending.operationId)sessionStorage.removeItem(pendingKey);
-          timerUncertain=true;throw Error("後端未確認本次操作，已核對目前狀態。請重新開啟工單後確認是否需要操作。");
+          timerUncertain=true;throw Error("本次操作未完成："+(rejectionMessage||"後端尚未確認")+"。已核對目前狀態，請重新開啟工單。");
         }
         // A concurrent read may observe an earlier or partially committed write.
         // Do not claim another person changed the order before the final read.
@@ -400,7 +406,7 @@ V10 工時同步前端；手動計時需經正式 GS manual-v1 能力確認。
         syncStopButton_();
         // Unconfirmed timer operations must not enable final closure.
         syncCompleteButton_();
-        if(!confirmed)byId("completeRepairBtn").disabled=true;
+        // A verified refreshed state determines whether closure is allowed.
       }
       if(refreshFailed){timerUncertain=true;manualSupported=false;chooseTimerMode_("auto");}else syncManual_();
       if(!savingRepair_&&!timerUncertain){byId("saveRepairBtn").disabled=false;if(byId("followConfirm"))byId("followConfirm").disabled=false;}
@@ -478,7 +484,7 @@ V10 工時同步前端；手動計時需經正式 GS manual-v1 能力確認。
     catch(e){timerError_(e);}
   };
   const originalUpdateControlsV67=updateRepairControls_;
-  updateRepairControls_=function(){originalUpdateControlsV67();timerLockControls_();};
+  updateRepairControls_=function(){originalUpdateControlsV67();if(!repairState.store?.v10Ready){byId("repairStartBtn").disabled=true;byId("repairEndBtn").disabled=true;}syncCompleteButton_();timerLockControls_();};
   const originalChooseStatusV67=chooseRepairStatus;
   chooseRepairStatus=function(v){if(!savingRepair_&&!timerLocked_())return originalChooseStatusV67(v);};
   const followConfirmV67=byId("followConfirm").onclick;
@@ -499,16 +505,21 @@ V10 工時同步前端；手動計時需經正式 GS manual-v1 能力確認。
   byId("repairStartBtn").onclick=async()=>{if(savingRepair_||timerLocked_())return;try{await op("start");}catch(e){timerError_(e);}};
   byId("repairEndBtn").onclick=async()=>{if(savingRepair_||timerLocked_())return;try{await op("pause");}catch(e){timerError_(e);}};
   byId("completeRepairBtn").onclick=async()=>{
-    const s=repairState.store;if(!s||s.status==="已完成"||busy||savingRepair_||!s.v10Ready||["待料","外修","待觀察","待處理"].includes(s.status)||(s.timeV58&&(!s.timeV58.verified||s.status!=="待結案")))return;
-    if(relayEnabled_()&&repairRelayPending_(repairState.order)){byId("retryRepairRelayBtn").hidden=false;alert("請先重試前一筆維修附件歸檔");return;}
+    const s=repairState.store;if(!canClose_(s))return;
+    if(relayEnabled_()&&repairRelayPending_(repairState.order)){byId("retryRepairRelayBtn").hidden=false;timerFeedback_("warn","請先重試前一筆維修附件歸檔，再結案。");return;}
     if(!validateRepairFields_())return;
-    if(window.repairVideoTestBridge?.getFile("repair")&&!window.repairDrive?.enabled){alert("影片接收器尚未就緒，請保留附件稍後再結案。");return;}
-    if(timerLocked_()||!await timerConfirm_("確認結案","將提交目前的維修類型、分類、內容與備註，並完成結案。","確認結案"))return;
+    if(window.repairVideoTestBridge?.getFile("repair")&&!window.repairDrive?.enabled){timerFeedback_("warn","影片接收器尚未就緒，請保留附件稍後再結案。");return;}
+    if(timerLocked_()||!await timerConfirm_("維修完成・結案",(s.status==="外修"?"請確認外修設備已驗收正常。":"請確認設備已修復，可正常運轉。")+" 系統將儲存尚未登錄的工時、停止計時並正式結案。","確認結案"))return;
     savingRepair_=true;syncCompleteButton_();
     try{
       await saveManualIfSelected_();
       await relayEnsureOrderIdentity_(repairState.order);
       const order=repairState.order,photos=[...repairPhotoFiles],media=window.repairDrive?.enabled?[...photos,...window.repairDrive.videoFiles("repair")]:photos;
+      if(repairState.store.timeV58&&repairState.store.status!=="待結案"){
+        if(!canConfirm_(repairState.store))throw Error("目前狀態尚不能確認修復，請核對工時或恢復維修。");
+        await op("confirmRepair","","",{repairVerified:true,outsourceCompleted:repairState.store.status==="外修"});
+      }
+      if(repairState.store.timeV58&&repairState.store.status!=="待結案")throw Error("設備修復尚未確認，已保留工單，請重新核對。");
       // Completion is a record update only. Maintenance media is archived, never sent as a close notification.
       await op("close","","",{lineMode:"",lineNotify:"0",repairType:byId("repairTypeSelect").value,
         classification:byId("repairClassSelect").value,
@@ -544,7 +555,7 @@ V10 工時同步前端；手動計時需經正式 GS manual-v1 能力確認。
   byId("saveRepairBtn").onclick=async function(){
     if(savingRepair_||timerLocked_())return;
     if(!repairState.store||!repairState.store.v10Ready){
-      alert("請先確認工單同步完成後再儲存。");
+      timerFeedback_("warn","請先確認工單同步完成後再儲存。");
       return;
     }
     // Saving progress is allowed with incomplete classifications;
