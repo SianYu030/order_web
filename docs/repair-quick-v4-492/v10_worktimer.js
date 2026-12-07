@@ -5,7 +5,36 @@ V10 工時同步前端；手動計時需經正式 GS manual-v1 能力確認。
 (function(){
   const byId=id=>document.getElementById(id);
   const wait=ms=>new Promise(r=>setTimeout(r,ms));
-  let busy=false;
+  let busy=false,dialogBusy=false,activeTimerAction="",timerUncertain=false;
+  const feedback=document.createElement("div");feedback.id="mrTimerFeedbackV67";feedback.hidden=true;feedback.setAttribute("role","status");feedback.setAttribute("aria-live","polite");feedback.style.cssText="margin:8px 0;padding:10px 12px;border-radius:10px;font-weight:700;font-size:14px;line-height:1.55;overflow-wrap:anywhere";
+  byId("repairStatusHint").closest(".current-status-box").after(feedback);
+  const actionLabels={start:"開始維修",pause:"停止本次計時",confirmRepair:"確認設備修復",close:"結案",manualDuration:"登錄維修工時",manualStart:"補登開始時間",manualStop:"補登停止時間",manualSegment:"補登維修時段",waitParts:"轉為待料",outsource:"轉為外修",observe:"轉為待觀察"};
+  function timerFeedback_(kind,message){
+    feedback.hidden=false;feedback.textContent=message;feedback.style.background=kind==="ok"?"#eaf6ee":kind==="warn"?"#fff4e5":"#eef5fb";feedback.style.color=kind==="ok"?"#176843":kind==="warn"?"#865315":"#234e6e";
+    feedback.style.border="1px solid "+(kind==="ok"?"#b4d9c4":kind==="warn"?"#e4c28c":"#bfd4e8");
+  }
+  function timerError_(e){if(!busy)timerFeedback_("warn",String(e?.message||e));}
+  function timerActionLabel_(){return actionLabels[activeTimerAction]||"維修資料";}
+  function timerLocked_(){return busy||dialogBusy||timerUncertain;}
+  function timerLockControls_(){
+    const locked=timerLocked_();
+    for(const id of ["repairStartBtn","repairEndBtn","completeRepairBtn","repairConfirmV58","saveRepairBtn","followConfirm","mrTimerAutoMode","mrTimerManualMode"]){const b=byId(id);if(b&&locked)b.disabled=true;}
+    document.querySelectorAll("#repairStatusGrid button").forEach(b=>b.disabled=locked);
+    if(locked&&busy){if(activeTimerAction==="start")byId("repairStartBtn").textContent="正在開始維修…";if(activeTimerAction==="pause")byId("repairEndBtn").textContent="正在停止計時…";}
+  }
+  function timerConfirm_(title,message,yesText){
+    if(timerLocked_())return Promise.resolve(false);
+    if(typeof HTMLDialogElement==="undefined"||!HTMLDialogElement.prototype.showModal)return Promise.resolve(confirm(message));
+    dialogBusy=true;timerLockControls_();
+    const d=document.createElement("dialog");d.setAttribute("aria-label",title);d.style.cssText="box-sizing:border-box;width:min(420px,calc(100% - 32px));max-width:420px;padding:20px;border:1px solid #bfd4e8;border-radius:16px;background:#fff;color:#193b54;box-shadow:0 12px 40px #10273744";
+    const heading=document.createElement("h3");heading.textContent=title;heading.style.cssText="margin:0 0 10px;font-size:20px";
+    const text=document.createElement("p");text.textContent=message;text.style.cssText="line-height:1.6;margin:0 0 18px";
+    const row=document.createElement("div");row.style.cssText="display:grid;grid-template-columns:1fr 1fr;gap:10px";
+    const cancel=document.createElement("button"),yes=document.createElement("button");for(const b of [cancel,yes]){b.type="button";b.style.cssText="min-height:48px;border-radius:10px;font:inherit;font-weight:750;cursor:pointer";}
+    cancel.textContent="取消";cancel.style.background="#edf3f8";cancel.style.color="#234e6e";cancel.style.border="1px solid #bfd4e8";
+    yes.textContent=yesText;yes.style.background="#177d49";yes.style.color="#fff";yes.style.border="0";row.append(cancel,yes);d.append(heading,text,row);document.body.appendChild(d);
+    return new Promise(resolve=>{let done=false;const finish=value=>{if(done)return;done=true;try{d.close();}catch{}d.remove();dialogBusy=false;updateRepairControls_();syncStopButton_();syncCompleteButton_();syncManual_();byId("saveRepairBtn").disabled=!!savingRepair_;if(byId("followConfirm"))byId("followConfirm").disabled=false;resolve(value);};cancel.onclick=()=>finish(false);yes.onclick=()=>finish(true);d.addEventListener("cancel",e=>{e.preventDefault();finish(false)});try{d.showModal();cancel.focus();}catch{finish(false);}});
+  }
   // Last verified GS state is safe for a brief period. GS still checks the
   // expected operation ID, so an intervening update cannot be overwritten.
   let latestState=null, latestStateAt=0;
@@ -168,7 +197,6 @@ V10 工時同步前端；手動計時需經正式 GS manual-v1 能力確認。
        !String(r.timerVersion||"").startsWith("V10-timer-")){
       throw new Error("GS V10 尚未部署／版本不符，已禁止修改工單");
     }
-    latestState=r;latestStateAt=Date.now();
     return r;
   }
   function syncStopButton_(){
@@ -227,7 +255,8 @@ V10 工時同步前端；手動計時需經正式 GS manual-v1 能力確認。
   }
   function present(r){
     const o=repairState.order,s=repairState.store;
-    if(!o||!s||o.no!==r.orderNo)return;
+    if(!o||!s||o.no!==r.orderNo||(o.photoEpoch&&r.photoEpoch!==o.photoEpoch))return;
+    latestState=r;latestStateAt=Date.now();
     s.v10Ready=true;s.status=r.status;s.timeV58=r.timeV58||null;
     renderDowntimeV58_();
     repairState.status=r.status;o.status=r.status;
@@ -255,15 +284,15 @@ V10 工時同步前端；手動計時需經正式 GS manual-v1 能力確認。
       syncStopButton_();
       syncCompleteButton_();
     }
-    renderWork();renderTrackingOverview();syncManual_();
+    renderWork();renderTrackingOverview();syncManual_();timerLockControls_();
   }
   async function refresh(id){const r=await read(id);present(r);return r;}
   // Individual GS login is required; no shared timer key in browser.
   async function op(event,detail="",nextDate="",extra={}){
-    if(busy)throw Error("上一個操作尚未完成");
+    if(timerLocked_())throw Error("維修操作尚待確認，請勿重複送出。");
     const order=repairState.order;
     if(!order||!order._live||!currentRepairUser)throw Error("請先登入並選擇正式工單");
-    busy=true;
+    busy=true;activeTimerAction=event;timerLockControls_();
     const clickedAt=Date.now();
     let confirmed=false,refreshFailed=false;
     const id=order.no;
@@ -277,26 +306,27 @@ V10 工時同步前端；手動計時需經正式 GS manual-v1 能力確認。
       byId(actionButtonId).textContent=event==="start"?
         "⏳ 正在開始維修…":"⏳ 正在停止計時…";
     }
-    byId("repairStatusHint").textContent="⏳ 已收到點擊，正在同步維修時間…";
+    timerFeedback_("wait",timerActionLabel_()+"：正在同步，請稍候。");
     try{
       // Reuse the last confirmed state even after eight seconds. The GS
       // expectedLastOperationId guard rejects concurrent edits, so this
       // avoids a redundant network read on most clicks without bypassing
       // server concurrency validation.
-      const before=latestState && latestState.orderNo===id ?
-        latestState : await refresh(id);
+      let before=latestState && latestState.orderNo===id && (!order.photoEpoch||latestState.photoEpoch===order.photoEpoch) ? latestState : await refresh(id);
       if(before.status==="已完成")throw Error("工單已結案");
       const sessionToken=v10AuthToken_();
       const pendingKey="repairV10Pending:"+id+":"+(order.photoEpoch||"legacy")+":"+event;
       let pending=null;
       try{pending=JSON.parse(sessionStorage.getItem(pendingKey)||"null");}catch(e){}
       const isManual=manualModes.includes(event);
-      if(isManual&&pending?.operationId){
-        if(before.lastOperationId===pending.operationId){
-          present(before);sessionStorage.removeItem(pendingKey);confirmed=true;return before;
+      if(pending?.operationId){
+        before=await read(id,12000);
+        if(order.photoEpoch&&before.photoEpoch!==order.photoEpoch)throw Error("工單已變更，請重新開啟。");
+        if(before.lastOperationId===pending.operationId&&(!before.timeV58||before.timeV58.verified)){
+          present(before);sessionStorage.removeItem(pendingKey);confirmed=true;timerFeedback_("ok",timerActionLabel_()+"已確認。");return before;
         }
-        if((before.lastOperationId||"")!==pending.expectedLastOperationId){sessionStorage.removeItem(pendingKey);pending=null;}
-        else if(JSON.stringify(pending.manualPayload)!==JSON.stringify(extra))throw Error("前次補登尚未確認，請以相同時間與原因重試，勿改成另一時段");
+        if((before.lastOperationId||"")!==pending.expectedLastOperationId&&before.lastOperationId!==pending.operationId){sessionStorage.removeItem(pendingKey);present(before);throw Error("工單狀態已更新，已重新同步，請確認後再操作。");}
+        else if(isManual&&JSON.stringify(pending.manualPayload)!==JSON.stringify(extra))throw Error("前次補登尚未確認，請以相同時間與原因重試，勿改成另一時段");
       }
       if(!pending||!pending.operationId){
         pending={operationId:(typeof crypto!=="undefined"&&crypto.randomUUID)?crypto.randomUUID():
@@ -305,25 +335,28 @@ V10 工時同步前端；手動計時需經正式 GS manual-v1 能力確認。
         if(isManual)pending.manualPayload={...extra};
         sessionStorage.setItem(pendingKey,JSON.stringify(pending));
       }
-      // Dispatch the write first, then start checking in parallel instead of
-      // blocking UI confirmation behind the opaque no-cors POST response.
-      // The write is NEVER deemed successful until the GS operation ID matches.
-      const writeRequest=fetch(SYNC_API_URL,{method:"POST",mode:"no-cors",
+      // Send exactly one POST. The verified JSON response can complete the
+      // action immediately; CORS/network failure only triggers read-back.
+      // Never resend merely because the response is inaccessible.
+      const matches=r=>r?.ok===true&&r.orderNo===id&&(!order.photoEpoch||r.photoEpoch===order.photoEpoch)&&String(r.timerVersion||"").startsWith("V10-timer-")&&r.lastOperationId===pending.operationId&&(!r.timeV58||r.timeV58.verified===true);
+      const never=new Promise(()=>{});
+      const writeRequest=fetch(SYNC_API_URL,{method:"POST",mode:"cors",credentials:"omit",cache:"no-store",referrerPolicy:"no-referrer",
         headers:{"Content-Type":"text/plain;charset=utf-8"},
         body:JSON.stringify({action:"timerAction",orderNo:id,timerEvent:event,
           operationId:pending.operationId,expectedLastOperationId:pending.expectedLastOperationId,photoEpoch:order.photoEpoch||"",
           technician:currentRepairUser,sessionToken,detail,nextDate,...extra,...(pending.manualPayload||{}),...(pending.relaySelection||{}),
-          ...(event==="close"?{lineMode:"",lineNotify:"0",linePhotoCount:"0",lineVideoCount:"0"}:{})})}).catch(()=>null);
-      await Promise.race([writeRequest,wait(900)]);
-      // Bound a failed synchronization to ~30s, not 15 * 20s per read.
-      // Late/uncertain responses keep their pending operation ID for safe retry.
+          ...(event==="close"?{lineMode:"",lineNotify:"0",linePhotoCount:"0",lineVideoCount:"0"}:{})})})
+        .then(async r=>r.ok?await r.json():null).then(r=>matches(r)?r:null).catch(()=>null);
+      const direct=writeRequest.then(r=>r||never);
+      let state=await Promise.race([direct,wait(1600).then(()=>null)]);
       const deadline=Date.now()+30000;
       for(let i=0;i<12&&Date.now()<deadline;i++){
-        if(i>0)await wait(Math.min(600+i*180,1300));
-        let state;
-        try{state=await read(id,Math.max(1500,Math.min(9000,deadline-Date.now())));}
-        catch(e){continue;}
-        if(state.lastOperationId===pending.operationId&&(!state.timeV58||state.timeV58.verified)){
+        if(!state){
+          if(i>0)await Promise.race([direct,wait(Math.min(600+i*180,1300))]);
+          state=await Promise.race([direct,read(id,Math.max(1500,Math.min(9000,deadline-Date.now()))).catch(()=>null)]);
+        }
+        if(!state)continue;
+        if(matches(state)){
           present(state);sessionStorage.removeItem(pendingKey);
           appendLocalOperation_(event,state);
           if(event==="close"){
@@ -344,17 +377,16 @@ V10 工時同步前端；手動計時需經正式 GS manual-v1 能力確認。
               saveLiveOrdersCache_();
             }
           }
-          confirmed=true;
+          confirmed=true;timerFeedback_("ok",timerActionLabel_()+"已確認。");
           console.info("[V10 timer]",event,"回讀已確認",Date.now()-clickedAt,"ms");
           return {...state,relayEventId:event!=="close"&&pending.relaySelection?pending.operationId:""};
         }
-        if(state.lastOperationId&&state.lastOperationId!==pending.expectedLastOperationId){
-          throw Error("工單已被其他人更新，請重新整理");
-        }
+        // A concurrent read may observe an earlier or partially committed write.
+        // Do not claim another person changed the order before the final read.
+        state=null;
       }
-      throw Error("後端尚未回讀確認；請勿重複點擊，先確認工單狀態");
+      timerUncertain=true;throw Error("本次操作尚未取得確認，請重新開啟工單核對，勿重複送出。");
     }finally{
-      busy=false;
       // Success is already confirmed by operation ID and fully rendered.
       // Re-reading the same order here caused a needless extra GS round-trip.
       if(!confirmed){
@@ -369,6 +401,7 @@ V10 工時同步前端；手動計時需經正式 GS manual-v1 能力確認。
           byId("repairStatusHint").textContent="⚠️ V10 連線未確認："+e.message;
         }
       }
+      busy=false;activeTimerAction="";
       // Restore button labels after both verified success and recoverable
       // failure. Keep controls disabled when backend status cannot be read.
       if(!refreshFailed&&repairState.order&&repairState.order.no===id){
@@ -378,12 +411,14 @@ V10 工時同步前端；手動計時需經正式 GS manual-v1 能力確認。
         syncCompleteButton_();
         if(!confirmed)byId("completeRepairBtn").disabled=true;
       }
-      if(refreshFailed){manualSupported=false;chooseTimerMode_("auto");}else syncManual_();
+      if(refreshFailed){timerUncertain=true;manualSupported=false;chooseTimerMode_("auto");}else syncManual_();
+      if(!savingRepair_&&!timerUncertain){byId("saveRepairBtn").disabled=false;if(byId("followConfirm"))byId("followConfirm").disabled=false;}
+      timerLockControls_();
     }
   }
   const oldOpen=openRepairOrder;
   openRepairOrder=function(o){
-    manualReset_();oldOpen(o);
+    if(busy||dialogBusy){return;}timerUncertain=false;latestState=null;feedback.hidden=true;manualReset_();oldOpen(o);
     if(repairState.store)repairState.store.timeV58=null;renderDowntimeV58_();
     if(!repairState.store)return;
     repairState.store.v10Ready=false;
@@ -409,8 +444,8 @@ V10 工時同步前端；手動計時需經正式 GS manual-v1 能力確認。
   byId("repairConfirmV58").onclick=async()=>{
     const s=repairState.store;if(!s?.timeV58?.verified)return;
     const text=s.status==="外修"?"請確認外包廠商已完成維修，並且設備已驗收正常。":"請確認設備確實已修復且能正常運轉。";
-    if(!confirm(text+" 確認後會停止停機及維修計時，工單仍未結案。"))return;
-    try{if(selectedTimerMode==="manual"&&byId("mrManualMode").value==="manualDuration")await saveManualIfSelected_();await op("confirmRepair","","",{repairVerified:true,outsourceCompleted:s.status==="外修"});}catch(e){alert(e.message);}
+    if(timerLocked_()||!await timerConfirm_("確認設備修復",text+" 確認後將停止停機及維修計時，工單仍未結案。","確認修復"))return;
+    try{if(selectedTimerMode==="manual"&&byId("mrManualMode").value==="manualDuration")await saveManualIfSelected_();await op("confirmRepair","","",{repairVerified:true,outsourceCompleted:s.status==="外修"});}catch(e){timerError_(e);}
   };
   function v10ScheduledWorkMs_(start,end){
     const a=new Date(start).getTime(),b=new Date(end).getTime();
@@ -446,13 +481,20 @@ V10 工時同步前端；手動計時需經正式 GS manual-v1 能力確認。
   };
   applyRepairStatus=async function(status,detail){
     const event={"待料":"waitParts","外修":"outsource","待觀察":"observe"}[status];
-    if(!event)return alert("請使用開始／暫停按鈕");
+    if(timerLocked_())return;
+    if(!event)return timerFeedback_("warn","請使用開始／暫停按鈕。");
     try{if(selectedTimerMode==="manual"&&byId("mrManualMode").value==="manualDuration")await saveManualIfSelected_();await op(event,detail||"",repairState.store?.followup?.c||"");}
-    catch(e){alert("狀態未同步："+e.message);}
+    catch(e){timerError_(e);}
   };
+  const originalUpdateControlsV67=updateRepairControls_;
+  updateRepairControls_=function(){originalUpdateControlsV67();timerLockControls_();};
+  const originalChooseStatusV67=chooseRepairStatus;
+  chooseRepairStatus=function(v){if(!timerLocked_())return originalChooseStatusV67(v);};
+  const followConfirmV67=byId("followConfirm").onclick;
+  byId("followConfirm").onclick=function(){if(!timerLocked_())return followConfirmV67.call(this);};
   const oldBuild=buildRepairStatus;
   buildRepairStatus=function(){
-    oldBuild();
+    oldBuild();timerLockControls_();
     const s=repairState.store;if(!s||s.status!=="外修")return;
     const grid=byId("repairStatusGrid"),title=byId("repairPauseTitle");
     title.classList.remove("hidden");
@@ -460,17 +502,17 @@ V10 工時同步前端；手動計時需經正式 GS manual-v1 能力確認。
     grid.innerHTML="";grid.classList.remove("hidden");
     grid.appendChild(button("🔎 外修完成 → 待觀察","repair-status-btn",async()=>{
       try{await op("observe","外修廠商修復完成，進入待觀察");}
-      catch(e){alert(e.message);}
-    }));
+      catch(e){timerError_(e);}
+    }));timerLockControls_();
   };
-  byId("repairStartBtn").onclick=async()=>{try{await op("start");}catch(e){alert(e.message);}};
-  byId("repairEndBtn").onclick=async()=>{try{await op("pause");}catch(e){alert(e.message);}};
+  byId("repairStartBtn").onclick=async()=>{if(timerLocked_())return;try{await op("start");}catch(e){timerError_(e);}};
+  byId("repairEndBtn").onclick=async()=>{if(timerLocked_())return;try{await op("pause");}catch(e){timerError_(e);}};
   byId("completeRepairBtn").onclick=async()=>{
     const s=repairState.store;if(!s||s.status==="已完成"||busy||savingRepair_||!s.v10Ready||["待料","外修","待觀察","待處理"].includes(s.status)||(s.timeV58&&(!s.timeV58.verified||s.status!=="待結案")))return;
     if(relayEnabled_()&&repairRelayPending_(repairState.order)){byId("retryRepairRelayBtn").hidden=false;alert("請先重試前一筆維修附件歸檔");return;}
     if(!validateRepairFields_())return;
     if(window.repairVideoTestBridge?.getFile("repair")&&!window.repairDrive?.enabled){alert("影片接收器尚未就緒，請保留附件稍後再結案。");return;}
-    if(!confirm("確定設備已修復並結案？將提交目前的維修類型、分類、內容與備註，並停止計時。"))return;
+    if(timerLocked_()||!await timerConfirm_("確認結案","將提交目前的維修類型、分類、內容與備註，並完成結案。","確認結案"))return;
     savingRepair_=true;syncCompleteButton_();
     try{
       await saveManualIfSelected_();
@@ -501,7 +543,7 @@ V10 工時同步前端；手動計時需經正式 GS manual-v1 能力確認。
           alert("工單已成功結案，但維修照片需要重新上傳："+photoError.message);
         }
       }else repairDoneV53_(order,true);
-    }catch(e){alert("結案未完成："+e.message);}
+    }catch(e){timerError_(e);}
     finally{savingRepair_=false;syncCompleteButton_();syncManual_();}
   };
   // Guard the existing V4 save handler without replacing its verified
@@ -509,7 +551,7 @@ V10 工時同步前端；手動計時需經正式 GS manual-v1 能力確認。
   const originalSaveRepair_=byId("saveRepairBtn").onclick;
   let savingRepair_=false;
   byId("saveRepairBtn").onclick=async function(){
-    if(savingRepair_||busy)return;
+    if(savingRepair_||timerLocked_())return;
     if(!repairState.store||!repairState.store.v10Ready){
       alert("請先確認工單同步完成後再儲存。");
       return;
@@ -520,7 +562,7 @@ V10 工時同步前端；手動計時需經正式 GS manual-v1 能力確認。
     savingRepair_=true;btn.disabled=true;btn.textContent="⏳ 正在儲存維修資料…";
     syncCompleteButton_();
     try{await saveManualIfSelected_();await originalSaveRepair_.call(btn);}
-    catch(e){alert("儲存未完成："+e.message);}
+    catch(e){timerError_(e);}
     finally{
       savingRepair_=false;
       syncCompleteButton_();
