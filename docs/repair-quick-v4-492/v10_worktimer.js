@@ -38,7 +38,10 @@ V10 工時同步前端；手動計時需經正式 GS manual-v1 能力確認。
   modeBar.innerHTML='<button type="button" id="mrTimerAutoMode" aria-pressed="true">自動計時</button><button type="button" id="mrTimerManualMode" aria-pressed="false">手動輸入</button>';
   autoGrid.before(modeBar);
   const modeHint=document.createElement("div");modeHint.id="mrTimerModeHint";modeHint.style.cssText="font-size:14px;font-weight:800;color:#244761;margin:0 0 8px;border-left:4px solid #2586c5;padding-left:8px";modeBar.after(modeHint);
-  const workBox=byId("repairWork").closest(".work-box");modeHint.after(workBox);
+  const workBox=byId("repairWork").closest(".work-box");
+  const timerLayout=document.createElement("div");timerLayout.id="mrTimerLayout";modeHint.after(timerLayout);
+  const workCol=document.createElement("div");workCol.id="mrTimerWorkCol";timerLayout.append(workCol,byId("repairDowntimeV58"));workCol.append(workBox,autoGrid,manualPanel);
+  const layoutCss=document.createElement("style");layoutCss.textContent="#mrTimerLayout{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;align-items:start}#mrTimerWorkCol{min-width:0}#repairDetailCard #mrTimerLayout .work-box,#repairDetailCard #mrTimerLayout #repairDowntimeV58{margin-top:0}#repairDetailCard #mrTimerLayout #repairDowntimeV58{overflow-wrap:anywhere}#mrTimerModeBar button:disabled{opacity:.5;cursor:not-allowed!important}#repairDetailCard #repairConfirmV58:not(:disabled){background:#177d49!important;color:#fff!important}#repairDetailCard #repairConfirmV58:disabled{opacity:.5;cursor:not-allowed}@media(min-width:1100px){#mrTimerLayout{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)}#mrTimerLayout #repairDowntimeV58[hidden]{display:none}#mrTimerLayout:has(#repairDowntimeV58[hidden]){grid-template-columns:minmax(0,1fr)}}";document.head.append(layoutCss);
   manualPanel.querySelector("summary").style.display="none";
   let manualSupported=false,selectedTimerMode="auto";
   function chooseTimerMode_(mode){
@@ -54,7 +57,8 @@ V10 工時同步前端；手動計時需經正式 GS manual-v1 能力確認。
       btn.textContent=(active?"✓ ":"")+label+(active?"（已選取）":"");
       btn.style.cssText="min-height:52px;border-radius:10px;border:2px solid "+(active?"#2586c5":"#cbd8e2")+";font-weight:800;font-size:15px;cursor:pointer;padding:8px 4px;line-height:1.4;background:"+(active?"#142c3b;color:#fff;box-shadow:0 0 0 2px #d5eafa":"#f5f8fb;color:#184a70");
     }
-    if(manual)manualPreview_();
+    const schedule=workBox.querySelector("span");if(schedule)schedule.hidden=manual;
+    if(manual){manualPreview_();const note=byId("v10TimerNotice");if(note)note.textContent="手動登錄模式";}else if(latestState&&repairState.store)renderWork();
   }
   byId("mrTimerAutoMode").onclick=()=>{if(busy||savingRepair_)return;if(selectedTimerMode==="manual"&&byId("mrManualMode").value==="manualDuration"&&(byId("mrManualHours").value.trim()||byId("mrManualMinutes").value.trim())){if(!confirm("尚有未儲存的手動工時，確定捨棄並切換？"))return;resetManualFields_();}chooseTimerMode_("auto");};
   byId("mrTimerManualMode").onclick=()=>{if(!busy&&!savingRepair_)chooseTimerMode_("manual");};
@@ -181,7 +185,7 @@ V10 工時同步前端；手動計時需經正式 GS manual-v1 能力確認。
     // never while another timer write is in flight.
     btn.disabled=busy||savingRepair_||!s.v10Ready||s.status==="已完成"||["待料","外修","待觀察","待處理"].includes(s.status)||(s.timeV58&&(!s.timeV58.verified||s.status!=="待結案"));
     const confirmBtn=byId("repairConfirmV58");if(confirmBtn){confirmBtn.hidden=!s.timeV58;confirmBtn.disabled=busy||savingRepair_||!s.v10Ready||!s.timeV58?.verified||!["處理中","外修","待觀察"].includes(s.status);}
-    if(s.timeV58&&!s.timeV58.verified){byId("repairStartBtn").disabled=true;byId("repairEndBtn").disabled=true;}
+    if(s.timeV58&&(!s.timeV58.verified||s.status==="待結案")){byId("repairStartBtn").disabled=true;byId("repairEndBtn").disabled=true;}
   }
   function validateRepairFields_(){
     const type=byId("repairTypeSelect").value;
@@ -432,7 +436,7 @@ V10 工時同步前端；手動計時需經正式 GS manual-v1 能力確認。
     byId("repairWork").textContent=hours+"時"+String(minutes).padStart(2,"0")+"分"+secs+"秒";
     const note=byId("v10TimerNotice");
     if(note){
-      note.textContent=s.activeStart
+      note.textContent=selectedTimerMode==="manual"?"手動登錄模式":s.activeStart
         ?"⏱ 計時中：本段從 "+formatHM(s.activeStart)+" 開始，暫停期間不計入工時。"
         :s.firstStart
           ?"⏸ 已暫停：上一次停止到下次恢復之間的時間不計入工時。"
