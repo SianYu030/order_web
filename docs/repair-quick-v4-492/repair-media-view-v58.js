@@ -7,13 +7,46 @@ let viewRevision=0,videoAbort=null,videoObjectUrl=null,videoWatch=null;
 let gallery=null,activeVideoCard=null;
 let recentMedia=null,recentTimer=null;
 function clearRecentMedia(){clearTimeout(recentTimer);recentTimer=null;recentMedia=null;}
-function rememberMedia(){try{if(!current||!repairAuth||!current.photoEpoch)return;const token=v10AuthToken_(),photos=new Map();for(const [key,e] of photoCache)if(e.blob&&e.objectUrl)photos.set(key,e.blob);const video=cachedVideo?.blob?cachedVideo:null;if(!photos.size&&!video)return;clearRecentMedia();recentMedia={no:current.no,epoch:current.photoEpoch,token,photos,video,expires:Date.now()+60000};recentTimer=setTimeout(clearRecentMedia,60000);}catch{clearRecentMedia();}}
-function restoreRecentMedia(order,token,files){const saved=recentMedia;clearRecentMedia();if(!saved||saved.expires<=Date.now()||saved.no!==order.no||saved.epoch!==order.photoEpoch||saved.token!==token)return;const authorized=new Set(files.map(photoCacheKey));for(const [key,blob] of saved.photos){if(!authorized.has(key)||photoCacheBytes+blob.size>64*1048576)continue;const objectUrl=URL.createObjectURL(blob);photoCache.set(key,{blob,objectUrl,size:blob.size,promise:Promise.resolve(objectUrl)});photoCacheBytes+=blob.size;}if(saved.video&&authorized.has(saved.video.key))cachedVideo=saved.video;}
-const posterUrls=new Map();let cachedVideo=null;
+function rememberMedia(){try{if(!current||!repairAuth||!current.photoEpoch)return;const token=v10AuthToken_(),photos=new Map();for(const [key,e] of photoCache)if(e.blob&&e.objectUrl)photos.set(key,e.blob);const video=cachedVideo?.blob?cachedVideo:null,posters=new Map(posterBlobs);if(!photos.size&&!video&&!posters.size)return;clearRecentMedia();recentMedia={no:current.no,epoch:current.photoEpoch,token,photos,video,posters,expires:Date.now()+60000};recentTimer=setTimeout(clearRecentMedia,60000);}catch{clearRecentMedia();}}
+function restoreRecentMedia(order,token,files){const saved=recentMedia;clearRecentMedia();if(!saved||saved.expires<=Date.now()||saved.no!==order.no||saved.epoch!==order.photoEpoch||saved.token!==token)return;const authorized=new Set(files.map(photoCacheKey));for(const [key,blob] of saved.photos){if(!authorized.has(key)||photoCacheBytes+blob.size>64*1048576)continue;const objectUrl=URL.createObjectURL(blob);photoCache.set(key,{blob,objectUrl,size:blob.size,promise:Promise.resolve(objectUrl)});photoCacheBytes+=blob.size;}if(saved.video&&authorized.has(saved.video.key))cachedVideo=saved.video;for(const [key,blob] of saved.posters||[])if(authorized.has(key)){posterBlobs.set(key,blob);posterUrls.set(key,URL.createObjectURL(blob));}}
+const posterUrls=new Map(),posterBlobs=new Map();let cachedVideo=null;
 function clearCachedVideo(){cachedVideo=null;}
-function clearPosters(){for(const p of posterUrls.values())URL.revokeObjectURL(p);posterUrls.clear();}
+function clearPosters(){for(const p of posterUrls.values())URL.revokeObjectURL(p);posterUrls.clear();posterBlobs.clear();}
 function previewUrl(file){const key=photoCacheKey(file);if(posterUrls.has(key))return posterUrls.get(key);const p=file.preview;if(!p||!['image/jpeg','image/png','image/webp'].includes(p.mime)||!Number.isInteger(p.bytes)||p.bytes<1||p.bytes>131072||typeof p.base64!=='string'||p.base64.length>174764)return null;try{const b=Uint8Array.from(atob(p.base64),c=>c.charCodeAt(0));if(b.length!==p.bytes)return null;const src=URL.createObjectURL(new Blob([b],{type:p.mime}));posterUrls.set(key,src);return src;}catch{return null;}}
-function updateVideoPoster(file,video,g,order,token){if(!validContext(g,order,token)||!video.videoWidth||!video.videoHeight)return;const key=photoCacheKey(file);if(posterUrls.has(key))return;try{const c=document.createElement('canvas'),scale=Math.min(1,360/Math.max(video.videoWidth,video.videoHeight));c.width=Math.max(1,Math.round(video.videoWidth*scale));c.height=Math.max(1,Math.round(video.videoHeight*scale));c.getContext('2d').drawImage(video,0,0,c.width,c.height);c.toBlob(blob=>{if(!blob||!validContext(g,order,token)||posterUrls.has(key))return;const src=URL.createObjectURL(blob);posterUrls.set(key,src);for(const im of document.querySelectorAll('#repairReportMediaGridV58 img[data-video-poster]'))if(im.dataset.videoPoster===key){im.src=src;im.hidden=false;im.parentElement.querySelector('[data-poster-placeholder]')?.remove();}},'image/jpeg',.78);}catch{}}
+function updateVideoPoster(file,video,g,order,token){
+ if(!validContext(g,order,token)||!video.videoWidth||!video.videoHeight)return Promise.resolve(false);
+ const key=photoCacheKey(file);if(posterUrls.has(key))return Promise.resolve(true);
+ return new Promise(resolve=>{try{const c=document.createElement('canvas'),scale=Math.min(1,480/Math.max(video.videoWidth,video.videoHeight));c.width=Math.max(1,Math.round(video.videoWidth*scale));c.height=Math.max(1,Math.round(video.videoHeight*scale));c.getContext('2d').drawImage(video,0,0,c.width,c.height);c.toBlob(blob=>{
+ if(!blob||blob.size>131072||!validContext(g,order,token)){resolve(false);return;}if(posterUrls.has(key)){resolve(true);return;}
+ const src=URL.createObjectURL(blob);posterUrls.set(key,src);posterBlobs.set(key,blob);
+ for(const im of document.querySelectorAll('#repairReportMediaGridV58 img[data-video-poster]'))if(im.dataset.videoPoster===key){im.src=src;im.hidden=false;im.parentElement.querySelector('[data-poster-placeholder]')?.remove();}
+ if(activeVideoCard?.key===key){const player=activeVideoCard.host.querySelector('video');if(player&&player.readyState<2)player.poster=src;const wait=activeVideoCard.host.querySelector('[data-video-wait-poster]');if(wait){wait.src=src;wait.hidden=false;}}
+ resolve(true);
+ },'image/jpeg',.78);}catch{resolve(false);}});
+}
+async function earlyVideoPoster(file,order,token,g,signal){
+ const live=()=>!signal.aborted&&validContext(g,order,token);
+ if(file.mime!=="video/mp4"||!live()||previewUrl(file))return;
+ const key=photoCacheKey(file);let blob=cachedVideo?.key===key?cachedVideo.blob:null;
+ if(!blob){
+  const end=Math.min(file.size,128*1024)-1;if(end<31)return;
+  const ctrl=new AbortController(),abort=()=>ctrl.abort();signal.addEventListener("abort",abort,{once:true});if(signal.aborted)abort();const timer=setTimeout(abort,12000);
+  try{let t=await fresh(order,token,g);if(!live())return;const opts={cache:"no-store",signal:ctrl.signal,referrerPolicy:"no-referrer",headers:{Range:"bytes=0-"+end}};
+   let r=await fetch(fastReadUrl_(t,file),opts);if(r.status===401&&live()){if(ticket===t)ticket=null;t=await fresh(order,token,g);if(!live())return;r=await fetch(fastReadUrl_(t,file),opts);}
+   if(r.status!==206||r.headers.get("Content-Range")!=="bytes 0-"+end+"/"+file.size||(r.headers.get("Content-Type")||"").split(";")[0]!=="video/mp4")return;
+   blob=await r.blob();if(blob.size!==end+1)return;
+  }catch{return;}finally{clearTimeout(timer);signal.removeEventListener("abort",abort);}
+ }
+ if(!live()||!blob)return;
+ // The prefix may be independently decodable (fast-start/fragmented MP4).
+ // Never request the rest merely to produce a thumbnail.
+ const v=document.createElement("video");v.muted=true;v.playsInline=true;v.preload="auto";const src=URL.createObjectURL(blob);
+ await new Promise(resolve=>{let done=false;const finish=()=>{if(done)return;done=true;clearTimeout(timer);signal.removeEventListener("abort",finish);v.onloadeddata=null;v.onerror=null;v.removeAttribute("src");v.load();URL.revokeObjectURL(src);resolve();};
+ const timer=setTimeout(finish,4000);signal.addEventListener("abort",finish,{once:true});
+ v.onloadeddata=()=>{if(live())void updateVideoPoster(file,v,g,order,token).finally(finish);else finish();};v.onerror=finish;
+ if(!live()){finish();return;}v.src=src;v.load();
+ });
+}
 const photoCache=new Map();let photoCacheBytes=0,photoActive=0;const photoQueue=[];
 function drainPhotoQueue(){while(photoActive<3&&photoQueue.length){const job=photoQueue.shift();if(job.signal.aborted){job.reject(Error("讀取已取消"));continue;}photoActive++;Promise.resolve().then(job.run).then(job.resolve,job.reject).finally(()=>{photoActive--;drainPhotoQueue();});}}
 function queuePhoto(run,signal,key,priority=false){return new Promise((resolve,reject)=>{const job={run,signal,resolve,reject,key};priority?photoQueue.unshift(job):photoQueue.push(job);drainPhotoQueue();});}
@@ -65,7 +98,7 @@ async function fresh(order,token,g){
 function fastReadUrl_(t,file){
  const u=new URL(url(t.ticket,"read",file.id));u.searchParams.set("size",String(file.size));u.searchParams.set("mime",file.mime);return u.href;
 }
-async function fetchMediaBytes(file,order,token,g,revision,progress,signal){
+async function fetchMediaBytes(file,order,token,g,revision,progress,signal,onChunk=null){
  const batch=new AbortController(),abort=()=>batch.abort();signal.addEventListener("abort",abort,{once:true});if(signal.aborted)abort();
  const active=()=>!batch.signal.aborted&&(revision===null||revision===viewRevision)&&validContext(g,order,token);
  const get=async(start,end)=>{
@@ -86,12 +119,49 @@ async function fetchMediaBytes(file,order,token,g,revision,progress,signal){
  try{
   const chunk=4*1048576;
   if(file.size<=chunk){const b=await get(null,null);if(!active())throw Error("讀取已取消");progress(file.size,file.size);return b;}
-  const ranges=[];for(let pos=0;pos<file.size;pos+=chunk)ranges.push([pos,Math.min(file.size-1,pos+chunk-1)]);
+  const ranges=[];for(let pos=0;pos<file.size;){const n=pos===0&&onChunk?2*1048576:chunk,end=Math.min(file.size-1,pos+n-1);ranges.push([pos,end]);pos=end+1;}
   const chunks=new Array(ranges.length);let cursor=0,done=0;
-  async function lane(){while(cursor<ranges.length){const i=cursor++,[a,b]=ranges[i];const blob=await get(a,b);if(!active())throw Error("讀取已取消");chunks[i]=blob;done+=blob.size;progress(done,file.size);}}
+  async function lane(){while(cursor<ranges.length){const i=cursor++,[a,b]=ranges[i];const blob=await get(a,b);if(!active())throw Error("讀取已取消");chunks[i]=blob;done+=blob.size;progress(done,file.size);if(onChunk)onChunk(i,blob);}}
   try{await Promise.all(Array.from({length:Math.min(3,ranges.length)},lane));}catch(e){batch.abort();throw e;}
   if(!active()||done!==file.size)throw Error("附件讀取未完成");return new Blob(chunks,{type:file.mime});
  }finally{signal.removeEventListener("abort",abort);}
+}
+// Progressive playback is opportunistic: only fragmented AVC MP4 with an
+// init segment at the beginning, using exactly the same authorized byte reads.
+function fragmentedCodec_(bytes){
+ const dv=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength),tag=i=>String.fromCharCode(...bytes.subarray(i,i+4));let start=-1,end=-1,fragment=false;
+ for(let p=0;p+8<=bytes.length;){const n=dv.getUint32(p),t=tag(p+4);if(n<8||p+n>bytes.length)break;if(t==="moov"){start=p+8;end=p+n;}if(t==="moof"&&start>=0){fragment=true;break;}p+=n;}
+ if(!fragment||start<0||end-start>128*1024)return null;
+ const find=t=>{for(let i=start;i+8<=end;i++)if(tag(i)===t)return i;return -1;};const avc=find("avcC");if(avc<0||find("mvex")<0||find("hvcC")>=0||bytes[avc+4]!==1)return null;
+ const codec="avc1."+[bytes[avc+5],bytes[avc+6],bytes[avc+7]].map(n=>n.toString(16).padStart(2,"0")).join("");
+ return 'video/mp4; codecs="'+codec+(find("mp4a")>=0?", mp4a.40.2":"")+'"';
+}
+function progressiveVideo_(item,signal,still){
+ let source=null,buffer=null,objectUrl=null,failed=false,ended=false,next=0,chain=Promise.resolve();const pending=new Map();
+ const active=()=>!failed&&!signal.aborted&&still();
+ function detach(){if(!objectUrl)return;const u=objectUrl;objectUrl=null;if(videoObjectUrl===u)videoObjectUrl=null;URL.revokeObjectURL(u);}
+ function fail(){failed=true;pending.clear();if(source?.readyState==="open")try{source.endOfStream();}catch{}detach();}
+ const abort=()=>fail();signal.addEventListener("abort",abort,{once:true});
+ function wait(target,name,action,ms=6000){
+  return new Promise((resolve,reject)=>{let done=false;const finish=err=>{if(done)return;done=true;clearTimeout(timer);target.removeEventListener(name,ok);target.removeEventListener("error",bad);target.removeEventListener("abort",bad);signal.removeEventListener("abort",bad);err?reject(err):resolve();};const ok=()=>finish(),bad=()=>finish(Error("串流已中斷"));const timer=setTimeout(bad,ms);target.addEventListener(name,ok,{once:true});target.addEventListener("error",bad,{once:true});target.addEventListener("abort",bad,{once:true});signal.addEventListener("abort",bad,{once:true});try{if(!active())bad();else action?.();}catch(e){finish(e);}});
+ }
+ async function append(blob){
+  if(!active())return;const data=await blob.arrayBuffer();if(!active())return;
+  if(!source){const codec=fragmentedCodec_(new Uint8Array(data));if(!codec||!MediaSource.isTypeSupported(codec)){fail();return;}
+   source=new MediaSource();objectUrl=URL.createObjectURL(source);videoObjectUrl=objectUrl;
+   await wait(source,"sourceopen",()=>{item.src=objectUrl;item.load();},3500);if(!active())return;buffer=source.addSourceBuffer(codec);
+  }
+  await wait(buffer,"updateend",()=>buffer.appendBuffer(data),6000);
+ }
+ function push(i,blob){
+  if(!active())return;pending.set(i,blob);
+  while(pending.has(next)){const b=pending.get(next);pending.delete(next++);chain=chain.then(()=>append(b)).catch(()=>fail());}
+ }
+ async function finish(){
+  await chain;if(!active()||!source||!buffer)return false;
+  try{if(source.readyState==="open")source.endOfStream();ended=true;if(item.readyState<2)await wait(item,"loadeddata",null,2500);if(item.error||!active())throw Error("串流未確認");return true;}catch{fail();return false;}finally{signal.removeEventListener("abort",abort);}
+ }
+ return {push,finish,fail};
 }
 async function photoSource(file,order,token,g,signal,priority=false){
  const key=photoCacheKey(file),hit=photoCache.get(key);if(hit){if(priority)prioritizePhoto(key);return hit.promise;}
@@ -147,7 +217,7 @@ function openGallery(group,index,order,token,g,trigger){
 async function view(file,order,token,g,download=false,card=null){
  const legacyViewer=by("repairReportMediaViewerV58"),viewer=card?.host||legacyViewer;
  if(!validContext(g,order,token))return;
- if(!download){stopViewer(legacyViewer);if(card){activeVideoCard=card;card.trigger.style.display="none";card.trigger.setAttribute("aria-expanded","true");card.host.hidden=false;const loading=make("div","正在開啟影片…");loading.setAttribute("role","status");loading.style.cssText="padding:16px;text-align:center;color:#47687d";const cancel=make("button","關閉預覽");cancel.type="button";cancel.className="backbtn";cancel.onclick=()=>stopViewer(legacyViewer);card.host.append(loading,cancel);}}
+ if(!download){stopViewer(legacyViewer);if(card){activeVideoCard=card;card.trigger.style.display="none";card.trigger.setAttribute("aria-expanded","true");card.host.hidden=false;const loading=make("div","正在開啟影片…");loading.setAttribute("role","status");loading.style.cssText="padding:12px;text-align:center;color:#47687d";const frame=make("div");frame.style.cssText="position:relative;aspect-ratio:16/9;background:#132735;border-radius:7px;overflow:hidden";const waiting=make("img");waiting.alt="";waiting.dataset.videoWaitPoster="1";waiting.style.cssText="width:100%;height:100%;object-fit:contain";const poster=previewUrl(file);if(poster)waiting.src=poster;else waiting.hidden=true;frame.appendChild(waiting);card.host.appendChild(frame);const cancel=make("button","關閉預覽");cancel.type="button";cancel.className="backbtn";cancel.onclick=()=>stopViewer(legacyViewer);card.host.append(loading,cancel);}}
  const revision=viewRevision;
  try{
   const t=!download&&file.mime.startsWith("image/")&&photoCache.has(photoCacheKey(file))&&ticket?ticket:await fresh(order,token,g);
@@ -175,9 +245,20 @@ async function view(file,order,token,g,download=false,card=null){
   if(isVideo){
    const still=()=>revision===viewRevision&&validContext(g,order,token);
    const loading=()=>{clearTimeout(videoWatch);videoWatch=setTimeout(()=>{if(still()&&item.readyState<2)videoInfo.textContent="影片尚未載入完成，請重新開啟或下載原始檔。";},20000);};
-   item.addEventListener("loadeddata",()=>{if(still()){clearTimeout(videoWatch);videoInfo.textContent="影片已就緒，點擊播放。";updateVideoPoster(file,item,g,order,token);if(card){const play=item.play();if(play&&typeof play.catch==="function")play.catch(()=>{});}}},{once:true});
+   item.addEventListener("loadeddata",()=>{if(still()){clearTimeout(videoWatch);videoInfo.textContent="影片已就緒，點擊播放。";updateVideoPoster(file,item,g,order,token);if(card){const play=item.play();if(play&&typeof play.catch==="function")play.catch(()=>{});}}});
    item.addEventListener("playing",()=>{if(still()){clearTimeout(videoWatch);videoInfo.textContent="";}});
-   if(file.size<=32*1048576){const ac=new AbortController();videoAbort=ac;try{const key=photoCacheKey(file),blob=cachedVideo?.key===key?cachedVideo.blob:await fetchMediaBytes(file,order,token,g,revision,(n,total)=>{if(still())videoInfo.textContent="正在讀取影片 "+Math.round(n/total*100)+"%…";},ac.signal);if(!still()||ac.signal.aborted)return;cachedVideo={key,blob};videoObjectUrl=URL.createObjectURL(blob);item.src=videoObjectUrl;item.load();loading();}catch(e){if(still()&&!ac.signal.aborted){videoInfo.textContent="影片讀取失敗，請重新開啟或下載原始檔。";ticket=null;}}}else{item.src=url(t.ticket,"file",file.id);item.load();loading();}
+   if(file.size<=32*1048576){
+    const ac=new AbortController();videoAbort=ac;let stream=null;let fallbackDone=false;
+    try{const key=photoCacheKey(file),hit=cachedVideo?.key===key?cachedVideo.blob:null;
+     if(!hit&&file.mime==="video/mp4"&&file.size>4*1048576&&typeof MediaSource!=="undefined"&&typeof MediaSource.isTypeSupported==="function")stream=progressiveVideo_(item,ac.signal,still);
+     const blob=hit||await fetchMediaBytes(file,order,token,g,revision,(n,total)=>{if(still()&&item.paused)videoInfo.textContent="正在讀取影片 "+Math.round(n/total*100)+"%…";},ac.signal,stream?stream.push:null);
+     if(!still()||ac.signal.aborted){stream?.fail();return;}cachedVideo={key,blob};
+     const useBlob=()=>{if(fallbackDone||!still()||ac.signal.aborted)return;fallbackDone=true;const resume=item.currentTime||0,wasPlaying=!item.paused;stream?.fail();if(videoObjectUrl)URL.revokeObjectURL(videoObjectUrl);videoObjectUrl=URL.createObjectURL(blob);item.addEventListener("loadedmetadata",()=>{if(still()&&resume>0&&Number.isFinite(item.duration))try{item.currentTime=Math.min(resume,item.duration);}catch{}if(still()&&wasPlaying)item.play()?.catch(()=>{});},{once:true});item.src=videoObjectUrl;item.load();loading();};
+     const played=stream?await stream.finish():false;
+     if(!still()||ac.signal.aborted)return;
+     if(!played)useBlob();else{item.addEventListener("error",useBlob,{once:true});if(item.error)useBlob();}
+    }catch(e){stream?.fail();if(still()&&!ac.signal.aborted){videoInfo.textContent="影片讀取失敗，請重新開啟或下載原始檔。";ticket=null;}}
+   }else{item.src=url(t.ticket,"file",file.id);item.load();loading();}
   }
  }catch(e){if(revision===viewRevision&&validContext(g,order,token)){if(card){stopViewer(legacyViewer);}status("附件讀取未確認："+e.message)}}
 }
@@ -196,6 +277,7 @@ async function load(){
   if(!validContext(g,order,token))return;
   const groups=groupAttachments(a.files);
   restoreRecentMedia(order,token,a.files);
+  const posterJobs=[];
   status(a.files.length?"報修 "+(groups["報修照片"].length+groups["報修影片"].length)+" 件｜維修 "+(groups["維修照片"].length+groups["維修影片"].length)+" 件":"目前未找到已歸檔的附件；可能尚在同步或未上傳。");
   for(const kind of categories){const group=groups[kind],label=kind.endsWith("照片")?"照片":"影片";
    const title=make("div",kind+"（"+group.length+"）");title.style.cssText="font-weight:800;margin-top:12px;color:#234e6e";grid.appendChild(title);
@@ -219,9 +301,11 @@ async function load(){
     if(label==="影片"){caption.style.cssText="display:block;line-height:1.35;margin:0;padding:0;text-align:center";}
     b.appendChild(caption);
     if(label==="照片"){b.onclick=()=>openGallery(group,i,order,token,g,b);row.appendChild(b);}
-    else{const wrap=make("div"),host=make("div");wrap.style.cssText="min-width:0;width:100%;box-sizing:border-box;border:1px solid #b7cfe0;border-radius:9px;padding:7px;background:#fff";b.style.width="100%";b.style.border="0";b.style.padding="0";host.hidden=true;host.style.cssText="min-width:0;box-sizing:border-box;width:100%;padding:0;background:#fff";b.setAttribute("aria-expanded","false");wrap.append(b,host);row.appendChild(wrap);const card={host,trigger:b,label:kind+" "+(i+1)};b.onclick=()=>view(file,order,token,g,false,card);}
+    else{const wrap=make("div"),host=make("div");wrap.style.cssText="min-width:0;width:100%;box-sizing:border-box;border:1px solid #b7cfe0;border-radius:9px;padding:7px;background:#fff";b.style.width="100%";b.style.border="0";b.style.padding="0";host.hidden=true;host.style.cssText="min-width:0;box-sizing:border-box;width:100%;padding:0;background:#fff";b.setAttribute("aria-expanded","false");wrap.append(b,host);row.appendChild(wrap);const card={host,trigger:b,label:kind+" "+(i+1),key:photoCacheKey(file)};b.onclick=()=>view(file,order,token,g,false,card);if(file.mime==="video/mp4"&&!previewUrl(file)&&posterJobs.length<4)posterJobs.push(file);}
    });grid.appendChild(row);
   }
+  // Bound automatic poster traffic to four small ranges, sequentially.
+  void (async()=>{for(const file of posterJobs){if(signal.aborted||!validContext(g,order,token))break;try{await earlyVideoPoster(file,order,token,g,signal);}catch{}}})();
  }catch(e){if(validContext(g,order,token))status("尚未取得原始附件："+e.message+"。請按重新整理。")}
 }
 function open(order){
