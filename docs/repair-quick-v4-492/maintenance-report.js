@@ -288,7 +288,7 @@ function timeModelV58(){
   const matches=r=>(scope.dept==="全部"||r.dept===scope.dept)&&(!scope.machine||machineKey(r.dept,r.machineKey)===scope.machine);
   const records=source.records.filter(matches).map(r=>({...r,machineKey:machineKey(r.dept,r.machineKey)}));
   const tracked=new Set(records.map(r=>JSON.stringify([r.orderNo,r.epoch])));
-  const missing=state.orders.filter(o=>sameDept(o)&&sameMachine(o)&&!CLOSED.has(String(o.status||"").trim())&&(orderMonth(o)===scope.month||(!source.frozen&&!o._history&&!isDone(o)&&orderMonth(o)<scope.month))&&!tracked.has(JSON.stringify([o.no,o.photoEpoch||null]))&&!records.some(r=>o._history&&!o.photoEpoch&&r.orderNo===o.no));
+  const missing=state.orders.filter(o=>sameDept(o)&&sameMachine(o)&&!CLOSED.has(String(o.status||"").trim())&&(orderMonth(o)===scope.month||(!source.frozen&&!o._history&&!isDone(o)&&orderMonth(o)<scope.month))&&!tracked.has(JSON.stringify([o.no,o.photoEpoch||null])));
   for(const o of missing)records.push({orderNo:o.no,epoch:o.photoEpoch||null,dept:o.dept,machineKey:machineKey(o.dept,o.machine),verified:false});
   const snapshot={asOf:source.asOf,records,productionShifts:source.productionShifts};
   const asOf=core.instant(snapshot.asOf);
@@ -319,7 +319,6 @@ function monthOrderTimesV58(m,monthly,special){
  };
  const result=[...monthly,...special].map(o=>{
   let r=known.get(orderKey(o));
-  if(!r&&o._history&&!o.photoEpoch){const matches=rows.filter(x=>x.orderNo===o.no);if(matches.length===1)r=matches[0];}
   return format(o,r);
  });
  for(const r of rows)if(!used.has(rowKey(r))){
