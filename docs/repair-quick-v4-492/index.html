@@ -2428,6 +2428,23 @@ let reportPhotoFiles=[];
 let repairPhotoFiles=[];
 let pendingReportMediaRetry=null;
 let reportProcessing=false;
+let reportBackgroundV58=false;
+let reportBackgroundBannerV58=null;
+function reportBackgroundNoticeV58_(message,warning=false,action=null){
+  if(!reportBackgroundBannerV58){const n=document.createElement('div');n.id='reportBackgroundV58';n.setAttribute('role','status');n.setAttribute('aria-live','polite');n.style.cssText='margin:10px 12px;padding:12px;border:1px solid #b7cfe0;border-radius:10px;font-weight:700;white-space:pre-line;';el('reportMode').before(n);reportBackgroundBannerV58=n;}
+  const n=reportBackgroundBannerV58;n.style.background=warning?'#fff3e5':'#edf6f1';n.style.color=warning?'#805019':'#214e39';n.textContent=message;n.hidden=false;
+  if(action){const b=document.createElement('button');b.type='button';b.className='backbtn';b.style.cssText='display:block;margin-top:8px;min-height:40px';b.textContent='查看附件處理結果';b.onclick=action;n.appendChild(b);}
+}
+function clearReportBackgroundV58_(){reportBackgroundV58=false;if(reportBackgroundBannerV58)reportBackgroundBannerV58.hidden=true;el('reportMode').inert=false;el('reportBottom').inert=false;}
+function revealVerifiedReportV58_(orderNo,hasMedia){
+  reportBackgroundV58=true;el('reportMode').inert=true;el('reportBottom').inert=true;
+  el('reportWaitIcon').hidden=true;el('reportDoneIcon').hidden=false;el('successTitle').textContent='報修工單已建立';el('successText').textContent=hasMedia?'LINE 通知已受理，附件背景處理中。請保持此網頁開啟。':'LINE 通知已受理。';
+  el('successText').dataset.receipt='background';
+  const leave=()=>{if(!reportBackgroundV58||el('orderNo').textContent!==orderNo)return;el('success').classList.add('hidden');switchMode('report');};
+  el('successHomeBtn').hidden=false;el('successHomeBtn').disabled=false;
+  reportBackgroundNoticeV58_('✓ '+orderNo+' 工單已建立｜附件背景處理中，請勿關閉網頁。');
+  setTimeout(leave,1000);
+}
 
 function renderAccumulatedPhotos_(files,previewId,countId,label){
   const box=el(previewId),count=el(countId);
@@ -2910,9 +2927,10 @@ el("submitBtn").onclick=async()=>{
     el("retryReportMediaLater").hidden=true;
     el("retryReportMediaLater").textContent="稍後補傳到同一筆 MR（不重建工單）";
     // Simple confirmation UI. Stage details remain available in diagnostic storage.
-    function renderReportStages_(){renderReportReceiptV39_("busy",mediaReady,stage);}
+    function renderReportStages_(){if(reportBackgroundV58){reportBackgroundNoticeV58_("✓ "+data.orderNo+" 工單已建立｜"+stage.media+"；"+stage.line+"。請保持網頁開啟。");return;}renderReportReceiptV39_("busy",mediaReady,stage);}
     renderReportStages_();
     el("success").classList.remove("hidden");
+    if(textModeV58&&data.lineTextV58===true&&data.lineRelayEventId===data.photoEpoch&&mediaReady)revealVerifiedReportV58_(data.orderNo,true);
     let relayReceipts=[];
     const recoveryIntent=relaySelection.lineMode==="relay-v2"&&data.lineRelayEventId&&data.mediaLayout===2?recoveryV1.begin(data.orderNo,data.photoEpoch,data.lineRelayEventId,state.requestId,reportMediaFiles,2):null;
     const runLine_=async()=>{
@@ -3038,6 +3056,7 @@ el("submitBtn").onclick=async()=>{
     const totalMs=Math.round(performance.now()-requestStartAt);
     const receiptKind=pendingReportMediaRetry?(pendingReportMediaRetry.receipts?"line":"media"):
       (stage.media==="部分失敗，需要補傳"?"media":(/⚠️/.test(lineResult.message)?"line":((relaySelection.lineMode==="relay-v2"||textModeV58)?"queued":"done")));
+    const backgroundWasActive=reportBackgroundV58;
     renderReportReceiptV39_(receiptKind,mediaReady);
     try{
       localStorage.setItem("repairSubmitDiagnosticsV1",JSON.stringify({
@@ -3050,8 +3069,18 @@ el("submitBtn").onclick=async()=>{
     reportProcessing=false;
     el("successHomeBtn").disabled=false;
     el("againBtn").disabled=false;
-    el("success").classList.remove("hidden");
-    if(receiptKind==="done"||receiptKind==="queued"){
+    if(backgroundWasActive){
+      if(receiptKind==="done"||receiptKind==="queued"){
+        clearReportBackgroundV58_();el("success").classList.add("hidden");reset();
+        reportBackgroundNoticeV58_("✓ "+data.orderNo+" 報修與附件已確認完成。");
+        const banner=reportBackgroundBannerV58;setTimeout(()=>{if(!reportProcessing&&banner&&banner.textContent.includes(data.orderNo))banner.hidden=true;},5000);
+      }else{
+        reportBackgroundV58=false;
+        reportBackgroundNoticeV58_("⚠ "+data.orderNo+" 工單已建立，附件或通知尚待確認。請勿重新報修。",true,()=>el("success").classList.remove("hidden"));
+        el("success").classList.remove("hidden");
+      }
+    }else el("success").classList.remove("hidden");
+    if(!backgroundWasActive&&(receiptKind==="done"||receiptKind==="queued")){
       const completedNo=data.orderNo;
       setTimeout(()=>{
         if(!reportProcessing&&!pendingReportMediaRetry&&!el("success").classList.contains("hidden")&&el("orderNo").textContent===completedNo&&["done","queued"].includes(el("successText").dataset.receipt))
@@ -3060,6 +3089,7 @@ el("submitBtn").onclick=async()=>{
     }
   }catch(err){
     reportProcessing=false;
+    if(reportBackgroundV58){reportBackgroundV58=false;reportBackgroundNoticeV58_("⚠ "+el("orderNo").textContent+" 工單已建立，附件結果尚待確認。請勿重新報修。",true,()=>el("success").classList.remove("hidden"));renderReportReceiptV39_("media",true);el("success").classList.remove("hidden");return;}
     el("success").classList.add("hidden");
     const detail=String(err?.message||err);
     // This precise backend rejection happens before any new order row is written.
@@ -3075,7 +3105,7 @@ el("submitBtn").onclick=async()=>{
   }finally{
     reportProcessing=false;
     btn.textContent=oldText;
-    btn.disabled=false;
+    update();
   }
 };
 // Only upload the unconfirmed files for this ALREADY-CREATED MR.
@@ -3112,9 +3142,10 @@ el("retryReportMediaBtn").onclick=async()=>{
   }
 };
 function returnHomeAfterReport_(){
-  if(reportProcessing){alert("LINE 或附件仍在處理，請維持此頁開啟至完成。");return;}
+  if(reportProcessing){if(reportBackgroundV58){el("success").classList.add("hidden");switchMode("report");return;}alert("LINE 或附件仍在處理，請維持此頁開啟至完成。");return;}
   if(pendingReportMediaRetry&&!window.confirm(pendingReportMediaRetry.receipts?"工單及附件均已保存，LINE 通知回執尚未確認。請勿重新送單，確定返回首頁？":"這筆工單還有附件未完成歸檔。離開後可從「原工單附件補傳」頁面重新選取缺少的照片／影片，確定離開？"))return;
   pendingReportMediaRetry=null;
+  clearReportBackgroundV58_();
   // This function only handles an already verified, fully processed report
   // success screen. It must never post a new report or resend LINE/photos.
   el("success").classList.add("hidden");
@@ -3263,7 +3294,7 @@ document.addEventListener("click",function(ev){
 });
 })();
 </script>
-<script src="./repair-media-view-v58.js?v=20261206-v58-four-media" defer></script>
+<script src="./repair-media-view-v58.js?v=20261207-v58-video-blob" defer></script>
 <script src="./repair-deeplink-v58.js?v=20261206-v58-compat" defer></script>
 <script src="./v10_version_gate.js?v=20261207-v58-duration" defer></script>
 <script src="./repair-drive-bridge.js?v=20261111-v4-isolated" defer></script>
