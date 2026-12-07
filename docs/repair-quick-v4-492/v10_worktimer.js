@@ -56,7 +56,7 @@ V10 工時同步前端；手動計時需經正式 GS manual-v1 能力確認。
     }
     if(manual)manualPreview_();
   }
-  byId("mrTimerAutoMode").onclick=()=>{if(!busy&&!savingRepair_)chooseTimerMode_("auto");};
+  byId("mrTimerAutoMode").onclick=()=>{if(busy||savingRepair_)return;if(selectedTimerMode==="manual"&&byId("mrManualMode").value==="manualDuration"&&(byId("mrManualHours").value.trim()||byId("mrManualMinutes").value.trim())){if(!confirm("尚有未儲存的手動工時，確定捨棄並切換？"))return;resetManualFields_();}chooseTimerMode_("auto");};
   byId("mrTimerManualMode").onclick=()=>{if(!busy&&!savingRepair_)chooseTimerMode_("manual");};
   let manualOrder="";
   const manualModes=["manualStart","manualStop","manualSegment","manualDuration"];
@@ -443,7 +443,7 @@ V10 工時同步前端；手動計時需經正式 GS manual-v1 能力確認。
   applyRepairStatus=async function(status,detail){
     const event={"待料":"waitParts","外修":"outsource","待觀察":"observe"}[status];
     if(!event)return alert("請使用開始／暫停按鈕");
-    try{await op(event,detail||"",repairState.store?.followup?.c||"");}
+    try{if(selectedTimerMode==="manual"&&byId("mrManualMode").value==="manualDuration")await saveManualIfSelected_();await op(event,detail||"",repairState.store?.followup?.c||"");}
     catch(e){alert("狀態未同步："+e.message);}
   };
   const oldBuild=buildRepairStatus;
