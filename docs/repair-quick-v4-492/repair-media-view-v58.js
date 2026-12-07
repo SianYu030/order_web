@@ -185,7 +185,10 @@ async function load(){
    group.forEach((file,i)=>{
     const b=make("button");b.type="button";b.style.cssText="display:flex;flex-direction:column;align-items:center;gap:5px;background:#fff;border:1px solid #b7cfe0;border-radius:9px;padding:7px;min-height:48px;color:#234e6e;font-weight:700";
     if(label==="照片"&&!["image/heic","image/heif"].includes(file.mime)){const im=make("img");im.loading="lazy";im.decoding="async";im.referrerPolicy="no-referrer";im.alt=kind+" "+(i+1);im.style.cssText="width:100%;aspect-ratio:1;object-fit:cover;border-radius:5px";im.onerror=()=>{im.remove()};b.appendChild(im);photoSource(file,order,token,g,signal).then(src=>{if(validContext(g,order,token)&&!signal.aborted)im.src=src;}).catch(()=>{if(validContext(g,order,token))im.remove();})}
-    b.appendChild(make("span",label==="影片"?"▶ 播放"+kind+" "+(i+1):kind+" "+(i+1)));b.onclick=()=>label==="照片"?openGallery(group,i,order,token,g,b):view(file,order,token,g);row.appendChild(b);
+    if(label==="影片"){b.style.justifyContent="center";b.style.textAlign="center";b.style.paddingBlock="10px";b.style.lineHeight="1.35";}
+    const caption=make("span",label==="影片"?"▶ 播放"+kind+" "+(i+1):kind+" "+(i+1));
+    if(label==="影片"){caption.style.cssText="display:block;line-height:1.35;margin:0;padding:0;text-align:center";}
+    b.appendChild(caption);b.onclick=()=>label==="照片"?openGallery(group,i,order,token,g,b):view(file,order,token,g);row.appendChild(b);
    });grid.appendChild(row);
   }
  }catch(e){if(validContext(g,order,token))status("尚未取得原始附件："+e.message+"。請按重新整理。")}
