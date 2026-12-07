@@ -57,7 +57,7 @@
      if(d.length)add(machines,key,d);if(line.length&&lk)add(lines,lk,line);
      const dep=String(r.dept||'未分類');if(!deptMap.has(dep))deptMap.set(dep,{workMs:0,devices:new Map(),lines:new Map(),unmappedLines:0});const de=deptMap.get(dep);de.workMs+=w;if(d.length)add(de.devices,key,d);if(line.length&&lk)add(de.lines,lk,line);if(line.length&&!lk)de.unmappedLines++;
      workMs+=w;const wt={waitParts:0,outsource:0,observe:0};for(const k of Object.keys(wt)){wt[k]=sum(clip(l.waitSegments.filter(x=>x.kind===k).map(x=>[x.start,x.end]),start,cut));waitTotals[k]+=wt[k]}
-     if(w||d.length||line.length||Object.values(wt).some(Boolean))rows.push({orderNo:r.orderNo,epoch:r.epoch||null,dept:dep,workMs:w,downtimeMs:sum(d),lineMs:sum(line),productionDowntimeMs:productionSchedule?scheduled(d,productionSchedule):null,waitMs:wt});
+     if(w||d.length||line.length||Object.values(wt).some(Boolean)||instant(events[0].at)>=start||l.activeWork||l.activeDown){const last=k=>events.filter(e=>e.kind===k).slice(-1)[0]?.at??null;rows.push({orderNo:r.orderNo,epoch:r.epoch||null,dept:dep,machineKey:r.machineKey||"",status:l.status,reportedAt:events[0].at,restoredAt:last("confirmRepair"),closedAt:last("close"),activeDown:l.activeDown,activeWork:l.activeWork,workMs:w,downtimeMs:sum(d),lineMs:sum(line),productionDowntimeMs:productionSchedule?scheduled(d,productionSchedule):null,waitMs:wt});}
    }
    for(const xs of machines.values()){deviceMs+=sum(xs);if(productionSchedule)productionMs+=scheduled(xs,productionSchedule)}
    for(const xs of lines.values())lineMs+=sum(xs);
