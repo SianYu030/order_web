@@ -653,6 +653,49 @@ html,body{background:#f5f7f8}
 #repairStatusGrid .repair-status-btn[data-status="待觀察"]{background:#f1ebfa;color:#65458f;border:1px solid #c6b4e2}
 #repairStatusGrid .repair-status-btn:disabled{opacity:.5}
 
+
+/* 20261208 repair worklist split tabs, scoped to existing list. */
+#repairListCard [hidden],#repairDetailDeleteWrap[hidden]{display:none!important}
+#repairListCard .repair-order-tabs{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:13px 0}
+#repairListCard .repair-order-tabs button{border:1px solid #c7d9ea;background:#f5f9fd;color:#34536d;border-radius:12px;padding:12px 8px;min-height:68px;font-weight:800;display:grid;gap:5px}
+#repairListCard .repair-order-tabs b{font-size:22px;line-height:1.2}
+#repairListCard .repair-order-tabs button[aria-pressed="true"]{background:#174c78;color:white;border-color:#174c78}
+#repairListCard .track-overview{grid-template-columns:repeat(6,minmax(0,1fr));gap:7px}
+#repairListCard .track-box{cursor:pointer;min-height:56px;font-weight:700}
+#repairListCard .track-box.sel{background:#e1efff;border:2px solid #1465bf}
+#repairListCard .track-box span{font-size:13px}
+#repairListCard .repair-list-filters{display:flex;gap:9px;flex-wrap:wrap;align-items:end;margin:12px 0}
+#repairListCard .repair-list-filters label{display:grid;gap:5px;color:#35526d;font-size:13px;font-weight:700;min-width:130px;flex:1}
+#repairListCard .repair-list-filters .repair-search-label{flex:2 1 230px}
+#repairListCard .repair-list-filters input,#repairListCard .repair-list-filters select{width:100%;min-width:0;box-sizing:border-box;min-height:44px;font-size:16px;border:1px solid #c6d8e8;border-radius:9px;padding:8px 10px;background:white;color:#213e59}
+#repairListCard .repair-list-summary{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:10px 0;color:#52697d;font-size:13px;flex-wrap:wrap}
+#repairListCard .repair-list-row,#repairListCard .repair-list-head{display:grid;grid-template-columns:minmax(130px,1.05fr) minmax(125px,1fr) minmax(150px,1.5fr) minmax(100px,.75fr) 92px;align-items:center;gap:10px;min-width:0}
+#repairListCard .repair-list-head{background:#e7f0f8;color:#34536d;border-radius:8px;font-size:13px;font-weight:800;padding:9px 12px}
+#repairListCard .repair-list-row{padding:13px 12px;font-size:14px;color:#263d52;line-height:1.5;overflow-wrap:anywhere}
+#repairListCard .repair-list-row:hover{border-color:#8fb7dc;background:#f7fbff}
+#repairListCard .repair-row-id b{color:#16598d;font-size:14px}
+#repairListCard .repair-list-row small{display:block;color:#64748b;font-size:12px;margin-top:3px}
+#repairListCard .repair-row-status{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+#repairListCard .repair-row-state{font-size:13px;font-weight:850;padding:4px 7px;border-radius:7px;background:#eaf2fc;color:#245b91;white-space:nowrap}
+#repairListCard .repair-row-state.done{background:#e4f5ea;color:#167548}
+#repairListCard .repair-row-go{font-size:13px;font-weight:850;color:#145ca7;text-align:right}
+#repairListCard .repair-list-empty{text-align:center;padding:25px 10px;font-size:14px}
+#repairListCard .repair-list-pager{display:flex;justify-content:center;align-items:center;gap:12px;margin:14px 0 4px;font-size:14px}
+#repairListCard .repair-list-pager button:disabled{opacity:.4}
+#repairListCard #repairListSyncWarning{color:#a45013;padding:8px;background:#fff6e4;border-radius:8px}
+#repairDetailDeleteWrap{text-align:right;margin:10px 0}
+#repairDetailDelete{background:#fff5f5;color:#b42323;border:1px solid #e5b2b2;border-radius:9px;min-height:40px;padding:7px 11px;font-weight:800}
+@media(min-width:1000px){body.repair-list-open:has(#repairListCard:not(.hidden)) .app{max-width:1350px;width:calc(100% - 30px)}}
+@media(max-width:999px){
+ #repairListCard .track-overview{grid-template-columns:repeat(3,minmax(0,1fr))}
+ #repairListCard .repair-list-head{display:none}
+ #repairListCard .repair-list-row{grid-template-columns:minmax(0,1fr) auto;gap:7px 10px;padding:12px}
+ #repairListCard .repair-row-id{grid-column:1;grid-row:1}
+ #repairListCard .repair-row-status{grid-column:2;grid-row:1;justify-content:flex-end;max-width:125px}
+ #repairListCard .repair-row-machine,#repairListCard .repair-row-issue{grid-column:1/-1}
+ #repairListCard .repair-row-go{grid-column:1/-1;padding-top:7px;border-top:1px solid #e5edf5}
+}
+@media(max-width:420px){#repairListCard .repair-list-filters label{min-width:0;flex:1 1 43%}#repairListCard .repair-list-filters .repair-search-label{flex:1 0 100%}#repairListCard .repair-list-row{font-size:15px}}
 </style>
 <link rel="stylesheet" href="./maintenance-report.css?v=20261208-responsive-r1" />
 <style id="banner-mobile-unified-v4">
@@ -863,12 +906,21 @@ html:has(.video-record-controls:not([hidden])),body:has(.video-record-controls:n
       <section class="card" id="repairListCard">
         <div class="repair-loginbar"><span>🔐 已登入：<b id="repairLoginUser">—</b></span><div class="repair-login-actions"><button class="password-btn" id="repairRefreshBtn" type="button">↻ 更新</button><button class="password-btn" id="repairChangePasswordBtn" type="button">修改密碼</button><button class="logout-btn" id="repairLogoutBtn" type="button">登出</button></div></div>
         <h2>維修工單</h2>
-        <div class="hint">待處理／處理中／待料／外修都屬於「未完成工單」，直到真正修復後才結案。</div>
-        <div class="track-overview" id="trackOverview"></div>
-        <div class="section-title">未完成工單</div>
+        <div id="repairOrderTabs" class="repair-order-tabs" role="group" aria-label="工單分類">
+          <button type="button" id="repairTabOpen" aria-pressed="true"><span>未完成工單</span><b id="repairOpenCount">0 件</b></button>
+          <button type="button" id="repairTabDone" aria-pressed="false"><span>已完成工單</span><b id="repairDoneCount">0 件</b></button>
+        </div>
+        <div class="track-overview" id="trackOverview" aria-label="未完成工單狀態"></div>
+        <div class="repair-list-filters">
+          <label>廠區<select id="repairListDept"><option value="">全部廠區</option></select></label>
+          <label id="repairListMonthWrap" hidden>報修月份<select id="repairListMonth"><option value="">全部月份</option></select></label>
+          <label class="repair-search-label">搜尋<input id="repairListSearch" type="search" placeholder="工單、機台、異常、報修人"></label>
+        </div>
+        <div class="repair-list-summary"><span id="repairListSummary" role="status"></span><button type="button" id="repairListReset" class="backbtn">清除篩選</button></div>
         <div class="order-list" id="repairOrderList"></div>
-        <div class="history-title">已完成歷史</div>
-        <div class="order-list" id="repairHistoryList"></div>
+        <div class="order-list" id="repairHistoryList" hidden></div>
+        <div id="repairListPager" class="repair-list-pager" hidden><button type="button" id="repairListPrev" class="backbtn">上一頁</button><span id="repairListPage"></span><button type="button" id="repairListNext" class="backbtn">下一頁</button></div>
+        <div class="hint" id="repairListSyncWarning" role="status" hidden></div>
       </section>
 
       <section class="card hidden" id="repairDetailCard">
@@ -880,6 +932,7 @@ html:has(.video-record-controls:not([hidden])),body:has(.video-record-controls:n
           <button class="backbtn" id="repairBack">← 工單列表</button>
         </div>
         <div class="kv" id="repairKV"></div>
+        <div id="repairDetailDeleteWrap" hidden><button type="button" id="repairDetailDelete">刪除工單</button></div>
         <section hidden id="repairReportMediaV58" style="border:1px solid #b7cfe0;background:#f3f8fc;border-radius:12px;padding:12px;margin:14px 0"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><strong style="color:#1e4c70">📎 報修與維修照片及影片</strong><button type="button" class="backbtn" id="repairReportMediaRefreshV58">↻ 更新</button></div><p id="repairReportMediaStatusV58" style="font-size:13px;color:#546b80"></p><div id="repairReportMediaGridV58"></div><div id="repairReportMediaViewerV58"></div></section>
 
         <div class="section-title" id="repairTechTitle">機修處理人</div>
@@ -1343,14 +1396,14 @@ async function refreshLiveOrdersInBackground_(force=false){
 
   try{
     await loadLiveOrders(false);
+    el("repairListSyncWarning").hidden=true;
     if(!el("repairListCard").classList.contains("hidden")){
       renderRepairOrders();
     }
   }catch(err){
-    const list=el("repairOrderList");
-    if(list && !LIVE_ORDERS.length){
-      list.innerHTML='<div class="history-empty">目前無法更新工單資料：'+esc(err.message||"同步失敗")+'</div>';
-    }
+    const warning=el("repairListSyncWarning");
+    warning.textContent=LIVE_ORDERS.length?"工單更新失敗，目前顯示先前資料，請按更新重試。":"目前無法取得工單資料，請按更新重試。";
+    warning.hidden=false;
   }
 }
 async function syncPost_(payload){
@@ -1718,7 +1771,9 @@ function switchMode(mode){
   el("reportModeBtn").classList.toggle("active",isReport);
   el("repairModeBtn").classList.toggle("active",isRepair);
   el("monthlyModeBtn").classList.toggle("active",isMonthly);
+  document.body.classList.toggle("repair-list-open",isRepair);
   if(isRepair){
+    Object.assign(repairListView,{tab:"open",status:"",dept:"",month:"",search:"",page:0});el("repairListSearch").value="";
     renderRepairOrders();
     if(window.repairDeepLinkV58?.pending())void window.repairDeepLinkV58.open();
     else if(SYNC_API_URL) refreshLiveOrdersInBackground_();
@@ -1792,55 +1847,101 @@ async function deleteLiveOrder_(o,btn){
   }
 }
 
+const REPAIR_OPEN_STATUSES=["待處理","處理中","待料","外修","待觀察","待結案"];
+const REPAIR_DONE_STATUSES=new Set(["已完成","結案","已結案"]);
+const REPAIR_EXCLUDED_STATUSES=new Set(["已刪除","已取消","作廢"]);
+const repairListView={tab:"open",status:"",dept:"",month:"",search:"",page:0};
+const repairListPageSize=20;
+function repairListStatus_(o){return String(o.status||"待處理").trim()||"待處理";}
+function repairListDone_(o){return REPAIR_DONE_STATUSES.has(repairListStatus_(o));}
+function repairListMonth_(o){
+  const t=String(o.time||"").match(/^(\d{4})[/-](\d{1,2})[/-]\d{1,2}/);
+  if(t)return t[1]+"-"+t[2].padStart(2,"0");
+  const n=String(o.no||"").match(/^MR(20\d{2})(\d{2})\d{4}$/);
+  return n?n[1]+"-"+n[2]:"";
+}
+function repairListRank_(o){return o.level==="停線"?0:o.stop==="是"?1:o.level==="緊急"?2:3;}
+function repairListReportSort_(a,b){return String(b.no||"").localeCompare(String(a.no||""),"zh-Hant",{numeric:true});}
+function repairListModel_(source,view){
+  const active=source.filter(o=>o&&!REPAIR_EXCLUDED_STATUSES.has(repairListStatus_(o)));
+  const open=active.filter(o=>!repairListDone_(o)),done=active.filter(repairListDone_);
+  const group=view.tab==="done"?done:open;
+  const q=String(view.search||"").trim().toLocaleLowerCase();
+  const filtered=group.filter(o=>(!view.dept||String(o.dept||"").trim()===view.dept)&&
+    (view.tab==="done"?(!view.month||repairListMonth_(o)===view.month):(!view.status||repairListStatus_(o)===view.status))&&
+    (!q||[o.no,o.dept,o.machine,o.issue,o.person,o.technician,o.content,o.note].some(v=>String(v||"").toLocaleLowerCase().includes(q))));
+  filtered.sort((a,b)=>view.tab==="done"?repairListReportSort_(a,b):repairListRank_(a)-repairListRank_(b)||String(a.no||"").localeCompare(String(b.no||""),"zh-Hant",{numeric:true}));
+  const pages=Math.max(1,Math.ceil(filtered.length/repairListPageSize)),page=Math.min(Math.max(0,view.page),pages-1);
+  return {open,done,group,filtered,pages,page,show:filtered.slice(page*repairListPageSize,(page+1)*repairListPageSize)};
+}
+function repairListOptions_(node,values,selected,label){
+  const next=values.includes(selected)?selected:"";
+  node.replaceChildren();
+  const first=document.createElement("option");first.value="";first.textContent=label;node.appendChild(first);
+  for(const v of values){const o=document.createElement("option");o.value=v;o.textContent=v;node.appendChild(o)}
+  node.value=next;return next;
+}
+function repairListTab_(tab){
+  if(repairListView.tab===tab)return;
+  Object.assign(repairListView,{tab,status:"",dept:"",month:"",search:"",page:0});
+  el("repairListSearch").value="";renderRepairOrders();
+}
+function repairListRow_(o,done){
+  const b=button("","order-card repair-list-row",()=>openRepairOrder(o));
+  const cls=o.level==="停線"||o.stop==="是"?"red":o.level==="緊急"?"yellow":"green";
+  const label=done?"已完成":repairListStatus_(o);
+  const priority=o.level==="停線"?"🔴 停線":o.stop==="是"?"🔴 停機通報":urgencyLabel_(o.level);
+  const follow=done?"":String(o.followupSummary||storeFor(o).followup?.summary||"");
+  b.innerHTML='<span class="repair-row-id"><b>'+esc(o.no||"未編號")+'</b><small>'+esc(o.time||"日期未登錄")+'</small></span>'+
+    '<span class="repair-row-machine"><b>'+esc(o.dept||"未明示")+'｜'+esc(o.machine||"未明示")+'</b><small>'+esc(o.person||"未登錄")+'</small></span>'+
+    '<span class="repair-row-issue">'+esc(o.issue||"未填寫")+(follow?'<small>追蹤：'+esc(follow)+'</small>':'')+(done&&o.content?'<small>維修：'+esc(o.content)+'</small>':'')+'</span>'+
+    '<span class="repair-row-status"><span class="repair-row-state '+(done?"done":"open")+'">'+esc(label)+'</span><span class="tag '+cls+'">'+esc(priority)+'</span></span>'+
+    '<span class="repair-row-go">'+(done?"查看紀錄":"處理工單")+' ›</span>';
+  return b;
+}
 function renderRepairOrders(){
   window.repairMediaV58?.suspend();
   el("repairListCard").classList.remove("hidden");
   el("repairDetailCard").classList.add("hidden");
+  const sourceOrders=currentOrders(),m0=repairListModel_(sourceOrders,repairListView);
+  const done=repairListView.tab==="done";
+  repairListView.dept=repairListOptions_(el("repairListDept"),[...new Set(m0.group.map(o=>String(o.dept||"").trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"zh-Hant",{numeric:true})),repairListView.dept,"全部廠區");
+  repairListView.month=repairListOptions_(el("repairListMonth"),[...new Set(m0.done.map(repairListMonth_).filter(Boolean))].sort().reverse(),repairListView.month,"全部月份");
+  const m=repairListModel_(sourceOrders,repairListView);repairListView.page=m.page;
+  el("repairOpenCount").textContent=m.open.length+" 件";el("repairDoneCount").textContent=m.done.length+" 件";
+  el("repairTabOpen").setAttribute("aria-pressed",String(!done));el("repairTabDone").setAttribute("aria-pressed",String(done));
+  el("trackOverview").hidden=done;el("repairListMonthWrap").hidden=!done;
   renderTrackingOverview();
-  el("repairOrderList").innerHTML="";
-  el("repairHistoryList").innerHTML="";
-  const sourceOrders=currentOrders();
-  const openOrders=sourceOrders.filter(o=>o.status!=="已完成");
-  const doneOrders=sourceOrders.filter(o=>o.status==="已完成");
-  if(openOrders.length===0){
-    el("repairOrderList").innerHTML='<div class="history-empty">'+(SYNC_API_URL?'目前沒有未完成工單，或正在同步資料…':'目前沒有未完成工單')+'</div>';
-  }
-  openOrders.forEach(o=>{
-    const wrap=document.createElement("div");
-    wrap.className="order-card-wrap"+(o.deletable?" has-delete":"");
-
-    const b=button("","order-card",()=>openRepairOrder(o));
-    const cls=o.level==="停線"?"red":o.level==="緊急"?"yellow":"green";
-    b.innerHTML='<div class="order-top"><div class="order-no">'+o.no+'</div><span class="tag '+cls+'">'+urgencyLabel_(o.level)+'</span></div>'+
-      '<div class="order-meta">'+o.dept+'｜'+o.machine+'｜'+o.person+'<br>'+o.issue+
-      '<div class="order-status-line"><span class="order-status-label">目前狀態：</span><span class="order-status-value">'+esc(o.status||"待處理")+'</span></div>'+
-      (storeFor(o).followup?'<div>追蹤：'+esc(storeFor(o).followup.summary)+'</div>':'')+'</div>';
-
-    wrap.appendChild(b);
-
-    if(o.deletable){
-      const del=button("🗑 刪除工單","order-delete",()=>deleteLiveOrder_(o,del));
-      wrap.appendChild(del);
-    }
-
-    el("repairOrderList").appendChild(wrap);
-  });
-  if(doneOrders.length===0){
-    el("repairHistoryList").innerHTML='<div class="history-empty">目前沒有已完成工單</div>';
+  const openList=el("repairOrderList"),historyList=el("repairHistoryList");
+  openList.hidden=done;historyList.hidden=!done;
+  openList.replaceChildren();historyList.replaceChildren();
+  const list=done?historyList:openList;
+  if(m.show.length){
+    const header=document.createElement("div");header.className="repair-list-head";header.setAttribute("aria-hidden","true");
+    header.innerHTML="<span>工單／報修時間</span><span>廠區／設備</span><span>異常／處理內容</span><span>狀態／通報</span><span>操作</span>";
+    list.appendChild(header);m.show.forEach(o=>list.appendChild(repairListRow_(o,done)));
   }else{
-    doneOrders.forEach(o=>{
-      const b=button("","order-card",()=>openRepairOrder(o));
-      const cls=o.level==="停線"?"red":o.level==="緊急"?"yellow":"green";
-      b.innerHTML='<div class="order-top"><div class="order-no">'+o.no+'</div><span class="tag '+cls+'">'+urgencyLabel_(o.level)+'</span></div>'+
-        '<div class="order-meta">'+o.dept+'｜'+o.machine+'｜'+o.person+'<br>'+o.issue+
-        '<div class="order-status-line"><span class="order-status-label">目前狀態：</span><span class="order-status-value">已完成</span></div></div>';
-      el("repairHistoryList").appendChild(b);
-    });
+    const empty=document.createElement("div");empty.className="history-empty repair-list-empty";empty.textContent="目前沒有符合條件的工單。";list.appendChild(empty);
   }
+  el("repairListSummary").textContent=(done?"已完成｜依報修日期由新到舊":"未完成｜停線、停機通報優先")+"｜顯示 "+m.filtered.length+"／"+m.group.length+" 件";
+  el("repairListPager").hidden=m.pages<=1;
+  el("repairListPrev").disabled=m.page===0;el("repairListNext").disabled=m.page>=m.pages-1;
+  el("repairListPage").textContent="第 "+(m.page+1)+"／"+m.pages+" 頁";
 }
+el("repairTabOpen").onclick=()=>repairListTab_("open");
+el("repairTabDone").onclick=()=>repairListTab_("done");
+el("repairListDept").onchange=e=>{repairListView.dept=e.target.value;repairListView.page=0;renderRepairOrders()};
+el("repairListMonth").onchange=e=>{repairListView.month=e.target.value;repairListView.page=0;renderRepairOrders()};
+el("repairListSearch").oninput=e=>{repairListView.search=e.target.value;repairListView.page=0;renderRepairOrders()};
+el("repairListReset").onclick=()=>{Object.assign(repairListView,{status:"",dept:"",month:"",search:"",page:0});el("repairListSearch").value="";renderRepairOrders()};
+el("repairListPrev").onclick=()=>{repairListView.page--;renderRepairOrders()};
+el("repairListNext").onclick=()=>{repairListView.page++;renderRepairOrders()};
+el("trackOverview").onclick=e=>{const b=e.target.closest("button[data-list-status]");if(!b)return;repairListView.status=repairListView.status===b.dataset.listStatus?"":b.dataset.listStatus;repairListView.page=0;renderRepairOrders()};
+
 function openRepairOrder(o){
   cameraContextRevision_++;
   const s=storeFor(o);
+  const del=el("repairDetailDelete"),canDelete=!!o.deletable&&!!repairAuth&&!repairListDone_(o);el("repairDetailDeleteWrap").hidden=!canDelete;del.disabled=false;del.textContent="刪除工單";del.onclick=()=>{if(!canDelete||!repairAuth||repairListDone_(o)||!o.deletable)return;if(confirm("確定刪除工單「"+o.no+"」？此操作無法復原。"))void deleteLiveOrder_(o,del)};
   if(el("retryRepairRelayBtn"))el("retryRepairRelayBtn").hidden=!repairRelayPending_(o);
   repairState.order=o;repairState.store=s;repairState.type=s.type;repairState.classification=s.classification;repairState.status=s.status;repairState.pendingStatus="";
   el("repairListCard").classList.add("hidden");el("repairDetailCard").classList.remove("hidden");
@@ -2107,9 +2208,8 @@ function renderTimeline(){
   el("repairTimeline").innerHTML=s.timeline.slice().reverse().map(x=>'<div class="timeline-item"><div class="timeline-time">'+esc(x.at)+'</div><div class="timeline-title">'+esc(x.title)+'</div><div class="timeline-detail">'+esc(x.detail||"")+'</div></div>').join("");
 }
 function renderTrackingOverview(){
-  const names=["待處理","處理中","待料","外修","待觀察","待結案","已完成"];
-  const counts={};names.forEach(n=>counts[n]=0);currentOrders().forEach(o=>counts[o.status]=(counts[o.status]||0)+1);
-  el("trackOverview").innerHTML=names.map(n=>'<div class="track-box"><b>'+counts[n]+'</b><span>'+n+'</span></div>').join("");
+  const m=repairListModel_(currentOrders(),repairListView),counts={};REPAIR_OPEN_STATUSES.forEach(n=>counts[n]=0);m.open.forEach(o=>{const k=repairListStatus_(o);counts[k]=(counts[k]||0)+1;});
+  el("trackOverview").innerHTML=REPAIR_OPEN_STATUSES.map(n=>'<button type="button" class="track-box'+(repairListView.status===n?' sel':'')+'" data-list-status="'+esc(n)+'" aria-pressed="'+(repairListView.status===n)+'"><b>'+counts[n]+'</b><span>'+n+'</span></button>').join("");
 }
 function overlap(a,b,s,e){return Math.max(0,Math.min(b,e)-Math.max(a,s));}
 el("repairStartBtn").onclick=()=>{
