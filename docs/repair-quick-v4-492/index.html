@@ -2903,7 +2903,7 @@ el("submitBtn").onclick=async()=>{
       requestId:state.requestId
     },35000);
     // Begin local file integrity work while the verified order is being created.
-    if(relaySelection.lineMode==="relay-v2"&&reportMediaFiles.length){
+    if(reportMediaFiles.length){
       try{window.repairFastIntakeV1?.warmHashes?.(reportMediaFiles);}catch(_){/* Normal upload still verifies every byte. */}
       // Overlap read-only receiver readiness with order creation, never start media upload before MR verification.
       void window.repairDrive?.prepareUpload?.();
@@ -3020,7 +3020,7 @@ el("submitBtn").onclick=async()=>{
               stage.media="上傳及核對中（"+total+" 個附件）";
             }
             renderReportStages_();
-          },data.photoEpoch||"",data.mediaLayout===2?2:1,relaySelection.lineMode==="relay-v2"
+          },data.photoEpoch||"",data.mediaLayout===2?2:1,textModeV58&&data.lineTextV58===true&&data.lineRelayEventId===data.photoEpoch?"text-archive-v69":relaySelection.lineMode==="relay-v2"
         );
         if(relaySelection.lineMode==="relay-v2"){
           const ids=relayReceipts.map(r=>r?.sessionId);
@@ -3319,7 +3319,7 @@ document.addEventListener("click",function(ev){
 <script src="./v10_version_gate.js?v=20261207-v68-close-flow" defer></script>
 <script src="./repair-drive-bridge.js?v=20261111-v4-isolated" defer></script>
 <script src="./repair-fast-intake-client.js?v=20261206-v56" defer></script>
-<script src="./repair-direct-upload.js?v=20261207-v59-direct-batch" defer></script>
+<script src="./repair-direct-upload.js?v=20261208-v69-text-archive" defer></script>
 <script src="./maintenance-ppt.js?v=20261203-v46" defer></script>
 <script src="./repair-time-v58.js?v=20261207-v58-duration" defer></script>
 <script src="./maintenance-report.js?v=20261207-v58-duration" defer></script>
