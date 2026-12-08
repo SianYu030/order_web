@@ -139,7 +139,7 @@
   }
   async function fetchFastHealth_(){
     const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),3500);
-    try{const r=await fetch(FAST_API+'?op=health',{cache:'no-store',credentials:'omit',signal:ctl.signal});const j=await r.json();return {ready:r.ok&&j.ok===true&&j.acceptNew===true&&j.lineReady===true&&j.archiveReady===true&&j.capacitySlots===256&&j.capacityBytes===681574400&&j.capacityTests===4,batch:j.batchV2===true,draft:j.draftV55===true,videoDraft:j.draftVideoV56===true,handoff:j.relayHandoffV57===true,archiveOnly:j.archiveOnlyV55===true};}
+    try{const r=await fetch(FAST_API+'?op=health',{cache:'no-store',credentials:'omit',signal:ctl.signal});const j=await r.json();return {ready:r.ok&&j.ok===true&&j.acceptNew===true&&j.lineReady===true&&j.archiveReady===true&&j.capacitySlots===256&&j.capacityBytes===681574400&&j.capacityTests===4,batch:j.batchV2===true,draft:j.draftV55===true,videoDraft:j.draftVideoV56===true,handoff:j.relayHandoffV57===true,archiveOnly:j.archiveOnlyV55===true,textArchive:j.reportTextArchiveV69===true};}
     catch(_){return {ready:false,batch:false};}finally{clearTimeout(timer);}
   }
   const FAST_API='https://ppjbjenlzbpatzoabzxr.supabase.co/functions/v1/repair-fast-intake-v1';
@@ -631,6 +631,7 @@
     }
     const fastKey=key+':fast-intake-v1';
     const wasFast=identity&&storageGet(fastKey)==='1';
+    const textArchiveRetry=identity&&storageGet(key+':text-archive-v69')==='1';
     const eligible=publicGuest&&mediaLayout===2&&file.size<=50*MB;
     if(wasFast||(eligible&&session.offset===0&&fastAllowed&&window.repairFastIntakeV1)){
       if(!eligible||!window.repairFastIntakeV1)throw new Error('原雲端直傳工作階段待確認，停止重傳');
@@ -638,14 +639,14 @@
       try{
         storageSet(fastKey,'1');
         const cloud=await window.repairFastIntakeV1.upload(file,{sessionId:session.sessionId,orderNo:mr,epoch:String(photoEpoch||'')},async(op,data)=>{
-          const out=await fastApi_(op,data);
+          const out=await fastApi_(op,textArchiveRetry?{...data,textArchiveV69:true}:data);
           if(op==='reserve'||out.uploadState==='reserved'||out.uploadState==='verified')reserved=true;
           return out;
         },{resume:fastResume,progress:onPart,draftId:takeDraftV55});
         const result={source:'fast-intake',archiveState:cloud.archiveState,category:kind,md5:cloud.md5,sessionId:session.sessionId,fileName:session.fileName,size:file.size,orderEpoch:photoEpoch,mediaLayout};
         if(identity)cacheReceipt_(file,key,result);return result;
       }catch(err){
-        if((!reserved&&!wasFast&&['INTAKE_NOT_ENABLED','INTAKE_CAPACITY_FULL','INTAKE_NEW_DISABLED'].includes(err.code))||err.code==='INTAKE_NEW_DISABLED'){storageDel(fastKey);fastResume.delete(session.sessionId+':'+photoEpoch);}
+        if(!textArchiveRetry&&((!reserved&&!wasFast&&['INTAKE_NOT_ENABLED','INTAKE_CAPACITY_FULL','INTAKE_NEW_DISABLED'].includes(err.code))||err.code==='INTAKE_NEW_DISABLED')){storageDel(fastKey);fastResume.delete(session.sessionId+':'+photoEpoch);}
         else throw new Error('原雲端直傳未確認，請補傳原工單，不會另開附件：'+String(err.message||err));
       }
     }
@@ -691,7 +692,7 @@
     if(identity)cacheReceipt_(file,key,result);
     return result;
   }
-  async function uploadFreshBatch_(list,mr,kind,epoch,onProgress,access,allowFast,layout){
+  async function uploadFreshBatch_(list,mr,kind,epoch,onProgress,access,allowFast,layout,textArchive=false){
     if(!publicGuest||layout!==2||list.length<2||list.length>13)return null;
     const identity=attachmentIdentity_(mr,epoch,layout);
     const metas=list.map(file=>{const mediaKind=suffix(file,kind);return {mediaKind,name:uploadMediaName(file,mediaKind),size:file.size}});
@@ -700,8 +701,8 @@
     const batchKey='repairDirectBatchV2_'+JSON.stringify([identity,keys]);
     const pending=storageGet(batchKey);
     const cloudReady=allowFast&&access.fastIntakeReady&&access.fastBatchV2&&window.__mrRelayV2Ready===true&&window.repairFastIntakeV1?.uploadBatch;
-    const directReady=!allowFast&&kind==='報修照片'&&receiverFastCaps.batch===true;
-    const mode=cloudReady?'cloud':directReady?'direct':null;
+    const directReady=(!allowFast||textArchive&&!cloudReady)&&kind==='報修照片'&&receiverFastCaps.batch===true;
+    const mode=cloudReady?(textArchive?'text-archive':'cloud'):directReady?'direct':null;
     if(!mode){if(pending)throw Error('原批次回執尚未確認，暫停重建附件');return null;}
     if(!pending&&keys.some(k=>storageGet(k)))return null; // Existing sessions recover via the audited per-file path.
     let response;
@@ -733,15 +734,16 @@
     if(sessions.filter(Boolean).length!==list.length)throw Error('部分批次工作階段未建立，已保留成功項目，請補傳原工單');
     // Text-only LINE reports may batch the existing Drive sessions without
     // using the fast-intake queue (which currently expects report media LINE dispatch).
-    if(mode==='direct'){
+    const directBatch=()=>{
       let verified=0;const noStart=task=>task();
       return uploadOrderedPairs_(list,async(file,i)=>{
         const result=await uploadOne(file,mr,metas[i].mediaKind,()=>{},epoch,layout,negotiatedChunk_(access),noStart,false,keys[i],sessions[i]);
         verified++;onProgress?.(Math.min(verified+1,list.length),list.length,{phase:'verify',verified});return result;
       },2);
-    }
+    };
+    if(mode==='direct')return directBatch();
     // Mark every session BEFORE cloud reservation, so ambiguous network failures never switch transport.
-    for(const k of keys){storageSet(k+':fast-intake-v1','1');if(storageGet(k+':fast-intake-v1')!=='1')throw Error('無法保留直傳續傳狀態')}
+    for(const k of keys){if(textArchive){storageSet(k+':text-archive-v69','1');if(storageGet(k+':text-archive-v69')!=='1')throw Error('無法保留純歸檔續傳狀態');}storageSet(k+':fast-intake-v1','1');if(storageGet(k+':fast-intake-v1')!=='1')throw Error('無法保留直傳續傳狀態')}
     const entries=list.map((file,i)=>({file,sessionId:sessions[i].sessionId}));
     // Acknowledged transport bytes are not yet a verified cloud receipt.
     // Keep true per-file counts rather than displaying the next index as uploaded.
@@ -757,12 +759,20 @@
       });
     }
     reportBatchProgress_('transport');
-    const outcomes=await window.repairFastIntakeV1.uploadBatch(entries,mr,epoch,fastApi_,{resume:fastResume,draftId:takeDraftV55,progress:(i,done,total)=>{
+    const batchApi=textArchive?(op,data)=>fastApi_(op,{...data,textArchiveV69:true}):fastApi_;
+    let outcomes;try{outcomes=await window.repairFastIntakeV1.uploadBatch(entries,mr,epoch,batchApi,{resume:fastResume,draftId:takeDraftV55,progress:(i,done,total)=>{
       if(Number.isInteger(i)&&i>=0&&i<list.length&&total===list[i].size&&done===total&&!transported.has(i)){
         transported.add(i);reportBatchProgress_('transport');
       }
       // Progress remains internal; the submit screen shows a single saving message.
-    }});
+    }});}catch(err){
+      // Exact server rejection before any reservation; uncertain outcomes keep markers.
+      if(textArchive&&err?.code==='TEXT_ARCHIVE_NOT_RESERVED_V69'){
+        for(const k of keys){storageDel(k+':fast-intake-v1');storageDel(k+':text-archive-v69');}
+        return directBatch();
+      }
+      throw err;
+    }
     let completed=0;
     return outcomes.map((v,i)=>{
       if(!v?.ok){if(v?.error?.code==='INTAKE_CAPACITY_FULL'){storageDel(keys[i]+':fast-intake-v1');}return v||{ok:false,error:Error('批次附件未確認')}}
@@ -778,7 +788,9 @@
       let access=await preflight();
       if(allowFast||originalKind==='維修照片')access=await refreshFastHealth_(access);
       // Archive-only is allowed only when the verified cloud advertises it.
-      const useFast=allowFast||(originalKind==='維修照片'&&fastHealthSnapshot?.archiveOnly===true);
+      const textArchive=allowFast==='text-archive-v69';
+      const textReady=textArchive&&originalKind==='報修照片'&&fastHealthSnapshot?.textArchive===true&&fastHealthSnapshot?.ready===true;
+      const useFast=allowFast===true||textReady||(originalKind==='維修照片'&&fastHealthSnapshot?.archiveOnly===true);
       if(!qaMode&&!access.productionAllowed)
         throw new Error('公開附件接收器沒有確認上傳權限');
       const list=[...(selected||[])],results=[],failures=[];
@@ -788,12 +800,12 @@
       const width=(!qaMode&&mediaLayout===2)?2:1;
       let completed=0;
       if(list.length&&onProgress)onProgress(1,list.length);
-      const batched=await uploadFreshBatch_(list,orderNo,originalKind,photoEpoch,onProgress,access,useFast,mediaLayout);
+      const batched=await uploadFreshBatch_(list,orderNo,originalKind,photoEpoch,onProgress,access,useFast,mediaLayout,textArchive&&textReady);
       const outcomes=batched||await uploadOrderedPairs_(list,async(f,i)=>{
         const kind=suffix(f,originalKind);
         const result=await uploadOne(f,orderNo,kind,(done,total)=>{
           // Do not expose file names, counters or transport progress in the submit UI.
-        },photoEpoch,mediaLayout,negotiatedChunk_(access),withStart,useFast&&access.fastIntakeReady===true&&window.__mrRelayV2Ready===true,keys[i]);
+        },photoEpoch,mediaLayout,negotiatedChunk_(access),withStart,!textArchive&&useFast&&access.fastIntakeReady===true&&window.__mrRelayV2Ready===true,keys[i]);
         completed++;
         if(onProgress)onProgress(Math.min(completed+1,list.length),list.length);
         return result;
