@@ -76,9 +76,10 @@ function summary(m){
  else{let angle=-Math.PI/2;m.types.forEach(([label,n],i)=>{const end=angle+n/total*Math.PI*2;c.beginPath();c.arc(cx,cy,72,angle,end);c.arc(cx,cy,47,end,angle,true);c.closePath();c.fillStyle=palette[i%palette.length];c.fill();angle=end});
  txt(c,total+" 件",cx,cy-13,23,BLUE,true,"center");
  m.types.forEach(([label,n],i)=>{let yy=y+58+i*30;rect(c,x+197,yy+4,12,12,palette[i%palette.length]);txt(c,fit(c,label,cw-284,18),x+216,yy,18,INK);txt(c,(n/total*100).toFixed(1)+"%",x+cw-14,yy,18,INK,false,"right")});}
- x+=cw+gap;panel(c,x,y,cw,h,"廠別／設備維修排行 Top 5");
+ x+=cw+gap;panel(c,x,y,cw,h,"各設備報修件數");
  if(!m.top.length)txt(c,"本月無機台排名資料",x+14,y+65,22,MUTED);
- m.top.forEach((a,i)=>{const yy=y+50+i*43;txt(c,fit(c,(i+1)+". "+a.dept+" ｜ "+a.machine,cw-82,19,true),x+14,yy,19,INK,true);txt(c,a.count+" 件",x+cw-14,yy,19,BLUE,true,"right");line(c,x+14,yy+30,x+cw-14,yy+30)});
+ m.top.slice(0,5).forEach((a,i)=>{const yy=y+48+i*39;txt(c,fit(c,a.dept+" ｜ "+a.machine,cw-82,19,true),x+14,yy,19,INK,true);txt(c,a.count+" 件",x+cw-14,yy,19,BLUE,true,"right");line(c,x+14,yy+28,x+cw-14,yy+28)});
+ if(m.top.length){const total=m.topTotal||m.top.length;txt(c,fit(c,total>5?"共 "+total+" 台；其餘見完整明細":m.topNote||"同件數不分名次",cw-28,16),x+14,y+h-25,16,MUTED);}
  x+=cw+gap;panel(c,x,y,cw,h,"近六個月報修趨勢");
  const left=x+29,right=x+cw-25,top=y+73,bottom=y+h-48,highest=Math.max(1,...m.trend.map(a=>a[1]));
  [0,.5,1].forEach(f=>line(c,left,bottom-f*(bottom-top),right,bottom-f*(bottom-top),LINE,1));

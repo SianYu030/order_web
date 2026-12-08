@@ -216,11 +216,19 @@ function specialDeptSummary(items){return specialDeptCounts(items).map(([dept,co
 function rankMachinesByDept(items){
  const map=new Map();
  for(const o of items){const dept=reportDept(o),machine=displayMachine(o),key=JSON.stringify([dept,machine]);if(!map.has(key))map.set(key,{dept,machine,count:0});map.get(key).count++}
- return [...map.values()].sort((a,b)=>b.count-a.count||compareReportDept(a.dept,b.dept)||a.machine.localeCompare(b.machine,"zh-Hant",{numeric:true})).slice(0,5);
+ return [...map.values()].sort((a,b)=>b.count-a.count||compareReportDept(a.dept,b.dept)||a.machine.localeCompare(b.machine,"zh-Hant",{numeric:true}));
+}
+function machineCountNote(data){
+ if(!data.length)return "本月無設備報修";
+ if(data.every(a=>a.count===data[0].count))return "共 "+data.length+" 台設備，每台 "+data[0].count+" 件";
+ return "共 "+data.length+" 台設備，依報修件數排序";
 }
 function panelTop(items){
  const data=rankMachinesByDept(items);
- return data.length?data.map(({dept,machine,count},i)=>'<div class="mr-pair"><span><b>'+String(i+1)+'.</b> <b>'+esc(dept)+'</b> ｜ '+esc(machine)+'</span><strong>'+count+' 件</strong></div>').join(""):'<div class="mr-empty">本月沒有機台排名資料。</div>';
+ if(!data.length)return '<div class="mr-empty">本月沒有設備報修。</div>';
+ const row=({dept,machine,count})=>'<div class="mr-pair"><span><b>'+esc(dept)+'</b> ｜ '+esc(machine)+'</span><strong>'+count+' 件</strong></div>';
+ const remaining=data.slice(5);
+ return '<div class="mr-muted" style="margin-bottom:6px">'+esc(machineCountNote(data))+'；同件數不分名次。</div>'+data.slice(0,5).map(row).join("")+(remaining.length?'<details style="margin-top:10px"><summary style="cursor:pointer;font-weight:750;color:#145ca7">查看其餘 '+remaining.length+' 台設備</summary>'+remaining.map(row).join("")+'</details>':"");
 }
 function monthAdd(key,delta){const [y,m]=key.split("-").map(Number);const d=new Date(Date.UTC(y,m-1+delta,1));return d.toISOString().slice(0,7)}
 function panelTrend(items){
@@ -389,7 +397,10 @@ function buildPptModel(){
  const timeRows=monthOrderTimesV58(tm,monthly,special);
  sections.push(section("本月工單時間明細",MONTH_TIME_HEADERS_V58,timeRows.map(r=>[r.no,r.dept,r.machine,r.status,r.work,r.down,r.report,r.restore,r.close]),[.16,.07,.17,.09,.10,.10,.105,.105,.10],"#145ca7","本月已核對時間區段；原登錄為舊工單累計值。未登錄不視為零。"));
  sections.push(...timeSectionsV58(tm));
- return {title:month+" 設備維修月報",scope,fileName,stamp:new Date(state.syncedAt).toLocaleString("zh-TW",{timeZone:"Asia/Taipei"}),kpis,depts,types,top:rankMachinesByDept(monthly),trend,specialSummary:specialDeptSummary(special),sections};
+ const machineCounts=rankMachinesByDept(monthly);
+ if(machineCounts.length>5)sections.push(section("各設備報修件數",["廠區","設備","報修件數"],machineCounts.map(a=>[a.dept,a.machine,a.count+" 件"]),[.18,.64,.18],"#145ca7",machineCountNote(machineCounts)+"；同件數不分名次。"));
+
+ return {title:month+" 設備維修月報",scope,fileName,stamp:new Date(state.syncedAt).toLocaleString("zh-TW",{timeZone:"Asia/Taipei"}),kpis,depts,types,top:machineCounts.slice(0,5),topTotal:machineCounts.length,topNote:machineCountNote(machineCounts),trend,specialSummary:specialDeptSummary(special),sections};
 }
 let pptExporting=false;
 async function exportPpt(format="pptx"){
@@ -441,7 +452,7 @@ function render(){
   kpi("特殊作業",special.length,"件","special","未完成 "+special.filter(o=>!isDone(o)).length+" 件");
  $("mrPanels").innerHTML='<div class="mr-panel"><h3>' + mrSvgIcon("bars") + '各廠區報修件數</h3>'+panelBars(monthly)+'</div>'+
    '<div class="mr-panel"><h3>' + mrSvgIcon("pie") + '維修類型占比</h3>'+panelDonut(monthly)+'</div>'+
-   '<div class="mr-panel"><h3>' + mrSvgIcon("trophy") + '廠別／設備維修排行 Top 5</h3>'+panelTop(monthly)+'</div>'+
+   '<div class="mr-panel"><h3>' + mrSvgIcon("trophy") + '各設備報修件數</h3>'+panelTop(monthly)+'</div>'+
    '<div class="mr-panel"><h3>' + mrSvgIcon("trend") + '近六個月報修趨勢</h3>'+panelTrend(regular)+'</div>'+timePanelV58(tm);
  const otherOpen=open.filter(o=>orderMonth(o)!==state.month);
  $("mrLists").innerHTML=monthOrderPanelV58(tm,monthly,special)+(otherOpen.length?renderList("open",otherOpen,'其他月份未結設備工單（'+otherOpen.length+' 件）'):"")+
