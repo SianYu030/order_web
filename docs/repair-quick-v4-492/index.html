@@ -3092,7 +3092,7 @@ el("submitBtn").onclick=async()=>{
     if(backgroundWasActive){
       if(receiptKind==="done"||receiptKind==="queued"){
         clearReportBackgroundV58_();el("success").classList.add("hidden");reset();
-        reportBackgroundNoticeV58_("✓ "+data.orderNo+" 報修與附件已確認完成。");
+        reportBackgroundNoticeV58_("✓ "+data.orderNo+(relayReceipts.some(r=>r.source==="fast-intake")?" 工單與附件已安全接收，後端繼續歸檔。":" 報修與附件已確認完成。"));
         const banner=reportBackgroundBannerV58;setTimeout(()=>{if(!reportProcessing&&banner&&banner.textContent.includes(data.orderNo))banner.hidden=true;},5000);
       }else{
         reportBackgroundV58=false;
