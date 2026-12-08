@@ -190,6 +190,12 @@
     if(d.ready)return d.id;
     d.controller.abort();return undefined;
   }
+  async function takeDraftTextV69(file){
+    const d=draftFilesV55.get(file);if(!d)return undefined;
+    if(!d.ready&&d.promise){let timer;try{await Promise.race([d.promise,new Promise(r=>{timer=setTimeout(r,2000)})]);}finally{clearTimeout(timer)}}
+    if(d.ready)return d.id;
+    d.controller.abort();return undefined;
+  }
   function cancelDraftsV55(files){
     for(const file of files||[]){const d=draftFilesV55.get(file);if(d&&!d.ready)d.controller.abort();}
   }
@@ -760,7 +766,7 @@
     }
     reportBatchProgress_('transport');
     const batchApi=textArchive?(op,data)=>fastApi_(op,{...data,textArchiveV69:true}):fastApi_;
-    let outcomes;try{outcomes=await window.repairFastIntakeV1.uploadBatch(entries,mr,epoch,batchApi,{resume:fastResume,draftId:takeDraftV55,progress:(i,done,total)=>{
+    let outcomes;try{outcomes=await window.repairFastIntakeV1.uploadBatch(entries,mr,epoch,batchApi,{resume:fastResume,draftId:textArchive?takeDraftTextV69:takeDraftV55,progress:(i,done,total)=>{
       if(Number.isInteger(i)&&i>=0&&i<list.length&&total===list[i].size&&done===total&&!transported.has(i)){
         transported.add(i);reportBatchProgress_('transport');
       }
