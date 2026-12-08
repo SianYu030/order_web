@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- 封邊品質檢查 Web App v3.20.1（現場標籤三區精準裁切與OCR減次版）：一頁到底＋LINE連線重試與明確指引＋內嵌即時相機＋Google Apps Script 隱藏RPC橋接 -->
+<!-- 封邊品質檢查 Web App v3.20.2（E3副手可選）：一頁到底＋LINE連線重試與明確指引＋內嵌即時相機＋Google Apps Script 隱藏RPC橋接 -->
 <html lang="zh-TW">
 <head>
   <base target="_top">
@@ -717,7 +717,7 @@
         <div id="assistantRoleSection" class="field role-field" role="group" aria-labelledby="assistantRoleTitle" aria-describedby="assistantRoleRule">
           <div class="role-heading">
             <span class="role-badge" id="assistantRoleTitle" data-i18n="assistantInspector">副手</span>
-            <span class="role-required-note" id="assistantRoleRule"><span class="required">*</span> <span data-i18n="roleRequired">本廠或支援人員，擇一必填</span></span>
+            <span class="role-required-note" id="assistantRoleRule"><span class="required">*</span> <span id="assistantRoleRuleText" data-i18n="roleRequired">本廠或支援人員，擇一必填</span></span>
           </div>
           <label class="role-local-label" for="assistantInspector"><span data-i18n="localAssistant">本廠副手</span><span class="local-origin" id="assistantLocalOrigin">（E4）</span></label>
           <select id="assistantInspector"><option value="" data-i18n="selectLocalAssistant">請選擇本廠副手（可不選）</option></select>
@@ -1047,7 +1047,7 @@ const I18N = {
     primaryLabelPhoto:'📸 拍照辨識標籤',alternativeLabelScan:'其他辨識方式',liveLabelScan:'即時掃描',qrFieldLabel:'工件號碼（QR Code）',qrTextReview:'QR 圖碼未解出，請核對文字號碼',
     selectFactory:'選擇廠別', historySearch:'🔎 歷史追溯查詢', historyPlaceholder:'輸入單號、B碼或工件QR', search:'查詢',
     historyNote:'可跨 E3 / E4 / W8 查詢完整相符的單號、B碼或工件號碼(QR Code)。', machine:'機台', selectMachine:'請選擇機台',
-    leadInspector:'主手', localLead:'本廠主手', localAssistant:'本廠副手', selectLocalLead:'請選擇本廠主手（可不選）', selectLocalAssistant:'請選擇本廠副手（可不選）', roleRequired:'本廠或支援人員，擇一必填', selectLead:'請選擇主手', assistantInspector:'副手', selectAssistant:'請選擇副手', supportE3:'E3支援人員（可選）', supportE4:'E4支援人員（可選）', supportW8:'W8支援人員（可選）', noSupport:'無支援', todayMachineStatus:'今日機台狀態',
+    leadInspector:'主手', localLead:'本廠主手', localAssistant:'本廠副手', selectLocalLead:'請選擇本廠主手（可不選）', selectLocalAssistant:'請選擇本廠副手（可不選）', roleRequired:'本廠或支援人員，擇一必填', roleOptional:'本廠或支援人員，可選填', selectLead:'請選擇主手', assistantInspector:'副手', selectAssistant:'請選擇副手', supportE3:'E3支援人員（可選）', supportE4:'E4支援人員（可選）', supportW8:'W8支援人員（可選）', noSupport:'無支援', todayMachineStatus:'今日機台狀態',
     normalInspection:'✅ 正常檢查', todayStopped:'今日停機', todayStoppedButton:'⏸ 今日停機', resumeStop:'▶ 解除停機', inspectionTime:'檢查時段',
     adhesionStatus:'貼附接著狀態', appearance:'外觀', pass:'合格', fail:'不合格', adhesionBasis:'檢查基準：浮起、間隙不可', appearanceBasis:'檢查基準：汙損不可',
     labelPhotoRecognition:'標籤拍照辨識', takeLabelPhoto:'📸 拍標籤自動辨識', labelAutoRecognize:'拍照後會自動辨識：工件號碼(QR Code)、單號、B碼',
@@ -1078,7 +1078,7 @@ const I18N = {
     appTitle:'โรงงานตู้ระบบ－ตรวจสอบคุณภาพการปิดขอบ', systemLoading:'กำลังโหลดระบบ…', systemPrefix:'แผนกตู้ระบบ｜', back:'ย้อนกลับ', home:'หน้าหลัก',
     selectFactory:'เลือกโรงงาน', historySearch:'🔎 ค้นหาประวัติย้อนหลัง', historyPlaceholder:'กรอกเลขที่ใบงาน, รหัส B หรือ QR ชิ้นงาน', search:'ค้นหา',
     historyNote:'ค้นหาข้อมูลที่ตรงกันจาก E3 / E4 / W8 ด้วยเลขที่ใบงาน รหัส B หรือหมายเลขชิ้นงาน (QR Code)', machine:'เครื่องจักร', selectMachine:'กรุณาเลือกเครื่องจักร',
-    leadInspector:'ผู้ปฏิบัติงานหลัก', localLead:'ผู้ปฏิบัติงานหลักของโรงงาน', localAssistant:'ผู้ช่วยของโรงงาน', selectLocalLead:'เลือกผู้ปฏิบัติงานหลักของโรงงาน (ไม่บังคับ)', selectLocalAssistant:'เลือกผู้ช่วยของโรงงาน (ไม่บังคับ)', roleRequired:'ต้องเลือก 1 คนจากโรงงานนี้หรือโรงงานที่มาช่วย', selectLead:'กรุณาเลือกผู้ปฏิบัติงานหลัก', assistantInspector:'ผู้ช่วย', selectAssistant:'กรุณาเลือกผู้ช่วย', supportE3:'พนักงานสนับสนุน E3 (ไม่บังคับ)', supportE4:'พนักงานสนับสนุน E4 (ไม่บังคับ)', supportW8:'พนักงานสนับสนุน W8 (ไม่บังคับ)', noSupport:'ไม่มีพนักงานสนับสนุน', todayMachineStatus:'สถานะเครื่องวันนี้',
+    leadInspector:'ผู้ปฏิบัติงานหลัก', localLead:'ผู้ปฏิบัติงานหลักของโรงงาน', localAssistant:'ผู้ช่วยของโรงงาน', selectLocalLead:'เลือกผู้ปฏิบัติงานหลักของโรงงาน (ไม่บังคับ)', selectLocalAssistant:'เลือกผู้ช่วยของโรงงาน (ไม่บังคับ)', roleRequired:'ต้องเลือก 1 คนจากโรงงานนี้หรือโรงงานที่มาช่วย', roleOptional:'เลือกผู้ช่วยได้ตามต้องการ (ไม่บังคับ)', selectLead:'กรุณาเลือกผู้ปฏิบัติงานหลัก', assistantInspector:'ผู้ช่วย', selectAssistant:'กรุณาเลือกผู้ช่วย', supportE3:'พนักงานสนับสนุน E3 (ไม่บังคับ)', supportE4:'พนักงานสนับสนุน E4 (ไม่บังคับ)', supportW8:'พนักงานสนับสนุน W8 (ไม่บังคับ)', noSupport:'ไม่มีพนักงานสนับสนุน', todayMachineStatus:'สถานะเครื่องวันนี้',
     normalInspection:'✅ ตรวจสอบได้ตามปกติ', todayStopped:'หยุดเครื่องวันนี้', todayStoppedButton:'⏸ หยุดเครื่องวันนี้', resumeStop:'▶ ยกเลิกการหยุดเครื่อง', inspectionTime:'ช่วงเวลาตรวจสอบ',
     adhesionStatus:'สถานะการยึดติด', appearance:'ลักษณะภายนอก', pass:'ผ่าน', fail:'ไม่ผ่าน', adhesionBasis:'เกณฑ์ตรวจ: ห้ามมีขอบยกหรือช่องว่าง', appearanceBasis:'เกณฑ์ตรวจ: ห้ามมีคราบหรือความเสียหาย',
     labelPhotoRecognition:'ถ่ายรูปฉลากเพื่ออ่านข้อมูล', takeLabelPhoto:'📸 ถ่ายฉลากเพื่ออ่านอัตโนมัติ', labelAutoRecognize:'หลังถ่ายรูป ระบบจะอ่าน: หมายเลขชิ้นงาน (QR Code), เลขที่ใบงาน, รหัส B',
@@ -1110,7 +1110,7 @@ const I18N = {
     appTitle:'Xưởng tủ hệ thống－Kiểm tra chất lượng dán cạnh', systemLoading:'Đang tải hệ thống…', systemPrefix:'Bộ phận tủ hệ thống｜', back:'Quay lại', home:'Trang chủ',
     selectFactory:'Chọn xưởng', historySearch:'🔎 Tra cứu lịch sử', historyPlaceholder:'Nhập số đơn, mã B hoặc QR chi tiết', search:'Tra cứu',
     historyNote:'Tra cứu dữ liệu khớp chính xác trên E3 / E4 / W8 bằng số đơn, mã B hoặc mã chi tiết (QR Code).', machine:'Máy', selectMachine:'Vui lòng chọn máy',
-    leadInspector:'Nhân viên chính', localLead:'Nhân viên chính của xưởng', localAssistant:'Nhân viên phụ của xưởng', selectLocalLead:'Chọn nhân viên chính của xưởng (không bắt buộc)', selectLocalAssistant:'Chọn nhân viên phụ của xưởng (không bắt buộc)', roleRequired:'Bắt buộc chọn 1 người của xưởng hoặc người hỗ trợ', selectLead:'Vui lòng chọn nhân viên chính', assistantInspector:'Nhân viên phụ', selectAssistant:'Vui lòng chọn nhân viên phụ', supportE3:'Nhân viên hỗ trợ E3 (tùy chọn)', supportE4:'Nhân viên hỗ trợ E4 (tùy chọn)', supportW8:'Nhân viên hỗ trợ W8 (tùy chọn)', noSupport:'Không hỗ trợ', todayMachineStatus:'Trạng thái máy hôm nay',
+    leadInspector:'Nhân viên chính', localLead:'Nhân viên chính của xưởng', localAssistant:'Nhân viên phụ của xưởng', selectLocalLead:'Chọn nhân viên chính của xưởng (không bắt buộc)', selectLocalAssistant:'Chọn nhân viên phụ của xưởng (không bắt buộc)', roleRequired:'Bắt buộc chọn 1 người của xưởng hoặc người hỗ trợ', roleOptional:'Có thể chọn nhân viên phụ (không bắt buộc)', selectLead:'Vui lòng chọn nhân viên chính', assistantInspector:'Nhân viên phụ', selectAssistant:'Vui lòng chọn nhân viên phụ', supportE3:'Nhân viên hỗ trợ E3 (tùy chọn)', supportE4:'Nhân viên hỗ trợ E4 (tùy chọn)', supportW8:'Nhân viên hỗ trợ W8 (tùy chọn)', noSupport:'Không hỗ trợ', todayMachineStatus:'Trạng thái máy hôm nay',
     normalInspection:'✅ Kiểm tra bình thường', todayStopped:'Dừng máy hôm nay', todayStoppedButton:'⏸ Dừng máy hôm nay', resumeStop:'▶ Hủy dừng máy', inspectionTime:'Khung giờ kiểm tra',
     adhesionStatus:'Tình trạng bám dính', appearance:'Ngoại quan', pass:'Đạt', fail:'Không đạt', adhesionBasis:'Tiêu chuẩn: không được bong mép hoặc có khe hở', appearanceBasis:'Tiêu chuẩn: không được bẩn hoặc hư hỏng',
     labelPhotoRecognition:'Chụp nhãn để nhận dạng', takeLabelPhoto:'📸 Chụp nhãn để nhận dạng tự động', labelAutoRecognize:'Sau khi chụp, hệ thống sẽ đọc: mã chi tiết (QR Code), số đơn, mã B',
@@ -1205,6 +1205,7 @@ function applyLanguage() {
   });
 
   refreshLanguageSensitiveOptions();
+  updateAssistantRoleRule();
   if (APP_DATA && APP_DATA.currentTime) {
     document.getElementById('systemTime').textContent = t('systemPrefix') + APP_DATA.currentTime;
   }
@@ -1440,7 +1441,17 @@ function applyPersonnelChoice(role, origin, value) {
   updatePersonnelOptions();
   updateSummary();
 }
+function updateAssistantRoleRule() {
+  const optional=selected.factory==='E3';
+  const rule=document.getElementById('assistantRoleRule');
+  const label=document.getElementById('assistantRoleRuleText');
+  label.dataset.i18n=optional?'roleOptional':'roleRequired';
+  label.textContent=t(label.dataset.i18n);
+  rule.querySelector('.required').style.display=optional?'none':'';
+  rule.style.color=optional?'#52724d':'';
+}
 function fillInspectors(inspectors) {
+  updateAssistantRoleRule();
   ['lead','assistant'].forEach(function(role){
     const localOrigin=document.getElementById(role+'LocalOrigin');
     if(localOrigin)localOrigin.textContent='（'+selected.factory+'）';
@@ -1549,13 +1560,13 @@ function toggleMachineStop() {
     return;
   }
 
-  if (!selected.assistantInspector) {
+  if (selected.factory !== 'E3' && !selected.assistantInspector) {
     showToast(t('selectAssistantFirst'),'error');
     return;
   }
 
   if (
-    getInspectorCode(selected.leadInspector) === getInspectorCode(selected.assistantInspector)
+    selected.assistantInspector && getInspectorCode(selected.leadInspector) === getInspectorCode(selected.assistantInspector)
   ) {
     showToast(t('sameInspector'),'error');
     return;
@@ -4321,8 +4332,8 @@ function validateClient(form) {
   if (!form.factory) return t('selectFactoryFirst');
   if (!form.machine) return t('selectMachineFirst');
   if (!form.leadInspector) return t('selectLeadFirst');
-  if (!form.assistantInspector) return t('selectAssistantFirst');
-  if (getInspectorCode(form.leadInspector) === getInspectorCode(form.assistantInspector)) return t('sameInspector');
+  if (form.factory !== 'E3' && !form.assistantInspector) return t('selectAssistantFirst');
+  if (form.assistantInspector && getInspectorCode(form.leadInspector) === getInspectorCode(form.assistantInspector)) return t('sameInspector');
   if (!form.inspectionTime) return t('selectInspectionTime');
   if (!form.adhesion) return t('selectAdhesion');
   if (!form.appearance) return t('selectAppearance');
