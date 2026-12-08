@@ -686,6 +686,15 @@ html,body{background:#f5f7f8}
 #repairDetailDeleteWrap{text-align:right;margin:10px 0}
 #repairDetailDelete{background:#fff5f5;color:#b42323;border:1px solid #e5b2b2;border-radius:9px;min-height:40px;padding:7px 11px;font-weight:800}
 @media(min-width:1000px){body.repair-list-open:has(#repairListCard:not(.hidden)) .app{max-width:1350px;width:calc(100% - 30px)}}
+/* R2: shared desktop columns, identical border geometry and centered status/action. */
+@media(min-width:1000px){
+ #repairListCard .repair-list-head,#repairListCard .repair-list-row{grid-template-columns:minmax(130px,1.05fr) minmax(125px,1fr) minmax(150px,1.5fr) minmax(142px,.85fr) 100px;box-sizing:border-box;width:100%;border-width:1.5px;border-style:solid}
+ #repairListCard .repair-list-head{border-color:transparent;text-align:left}
+ #repairListCard .repair-list-head>span:nth-child(4),#repairListCard .repair-list-head>span:nth-child(5),#repairListCard .repair-row-go{text-align:center}
+ #repairListCard .repair-row-status{justify-content:center}
+ #repairListCard .repair-row-go{white-space:nowrap}
+}
+
 @media(max-width:999px){
  #repairListCard .track-overview{grid-template-columns:repeat(3,minmax(0,1fr))}
  #repairListCard .repair-list-head{display:none}
