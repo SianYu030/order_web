@@ -349,13 +349,13 @@ function timeValue(m,key){
 function timePanelV58(m){
  if(!m.available)return '<div class="mr-panel mr-time-panel"><h3>停機與維修時間分析</h3><p class="mr-muted">正式時間紀錄尚未取得，不以報修至結案的時間推算。</p></div>';
  const s=m.summary,foot=(m.frozen?"月底固定封存。":"")+ (m.partial?"僅統計已確認區段，另有 "+s.unknown.length+" 筆資料不完整。":"依正式時間紀錄，跨月拆分。")+(s.unmappedLines?" "+s.unmappedLines+" 筆停線缺少產線對照，合計暫不顯示。":"");
- const rows=[["產線停線時間","lineMs"],["有效生產停機","productionMs"],["待料時間","wait.waitParts"],["外修等待","wait.outsource"],["待觀察時間","wait.observe"]];
+ const rows=[["產線停線時間","lineMs"],["生產時段設備停機","productionMs"],["待料時間","wait.waitParts"],["外修等待","wait.outsource"],["待觀察時間","wait.observe"]];
  return '<div class="mr-panel mr-time-panel"><h3>停機影響與等待時間</h3><p class="mr-muted">'+esc(foot)+'</p><div class="mr-kpis mr-secondary-kpis">'+rows.map(([k,v])=>kpi(k,timeValue(m,v),"",k.includes("停")?"red":"purple","")).join("")+'</div><details><summary>各廠區時間明細</summary><div style="overflow-x:auto"><table><thead><tr><th>廠區</th><th>停機時間</th><th>停線時間</th><th>維修工時</th></tr></thead><tbody>'+s.departments.map(r=>'<tr>'+[r.dept,timeHoursV58(r.downtimeMs),timeHoursV58(r.lineMs),timeHoursV58(r.workMs)].map(v=>'<td>'+esc(v)+'</td>').join("")+'</tr>').join("")+'</tbody></table></div></details><details><summary>工單時間明細</summary><div style="overflow-x:auto"><table><thead><tr><th>工單</th><th>廠區</th><th>停機</th><th>停線</th><th>維修</th><th>待料</th><th>外修</th><th>待觀察</th></tr></thead><tbody>'+s.rows.map(r=>'<tr>'+[r.orderNo,r.dept,timeHoursV58(r.downtimeMs),timeHoursV58(r.lineMs),timeHoursV58(r.workMs),timeHoursV58(r.waitMs.waitParts),timeHoursV58(r.waitMs.outsource),timeHoursV58(r.waitMs.observe)].map(v=>'<td>'+esc(v)+'</td>').join("")+'</tr>').join("")+'</tbody></table></div></details></div>';
 }
 function timeSectionsV58(m){
  if(!m.available)return [];
  const s=m.summary,desc=m.partial?"僅已確認區段；另有 "+s.unknown.length+" 筆資料不完整。":"按月切分；設備與產線各自去重。";
- return [{shortTitle:"停機及維修工時",headers:["廠區","設備停機","產線停線","實際維修"],rows:s.departments.map(r=>[r.dept,timeHoursV58(r.downtimeMs),timeHoursV58(r.lineMs),timeHoursV58(r.workMs)]),ratios:[.28,.24,.24,.24],color:"#145ca7",note:desc+" 合計：停機 "+timeHoursV58(s.deviceMs)+"；停線 "+timeHoursV58(s.lineMs)+"；生產停機 "+timeHoursV58(s.productionMs)+"；維修 "+timeHoursV58(s.workMs)},
+ return [{shortTitle:"停機及維修工時",headers:["廠區","設備停機","產線停線","實際維修"],rows:s.departments.map(r=>[r.dept,timeHoursV58(r.downtimeMs),timeHoursV58(r.lineMs),timeHoursV58(r.workMs)]),ratios:[.28,.24,.24,.24],color:"#145ca7",note:desc+" 合計：停機 "+timeValue(m,"deviceMs")+"；停線 "+timeValue(m,"lineMs")+"；生產時段設備停機 "+timeValue(m,"productionMs")+"；維修 "+timeValue(m,"workMs")},
  {shortTitle:"工單時間區段明細",headers:["工單","廠區","停機","停線","維修","待料","外修","觀察"],rows:s.rows.map(r=>[r.orderNo,r.dept,timeHoursV58(r.downtimeMs),timeHoursV58(r.lineMs),timeHoursV58(r.workMs),timeHoursV58(r.waitMs.waitParts),timeHoursV58(r.waitMs.outsource),timeHoursV58(r.waitMs.observe)]),ratios:[.20,.10,.116,.116,.116,.116,.116,.12],color:"#145ca7",note:desc}];
 }
 
