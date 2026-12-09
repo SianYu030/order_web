@@ -264,7 +264,8 @@ V10 工時同步前端；手動計時需經正式 GS manual-v1 能力確認。
     if(r.timeV58?.pending){if(!busy){s.v10Ready=false;timerUncertain=true;timerFeedback_("warn","維修資料正在核對，請重新開啟工單確認。");timerLockControls_();}return;}
     latestState=r;latestStateAt=Date.now();
     s.v10Ready=true;s.status=r.status;s.timeV58=r.timeV58||null;
-    renderDowntimeV58_();
+    s.productionDownV70=null;renderDowntimeV58_();
+    void prepareProductionDownV70_(o,s,r);
     repairState.status=r.status;o.status=r.status;
     o.start=r.startDisplay||"";o.end=r.completedDisplay||"";o.work=r.workDisplay||"";
     o.photoEpoch=r.photoEpoch||o.photoEpoch||"";
@@ -427,15 +428,42 @@ V10 工時同步前端；手動計時需經正式 GS manual-v1 能力確認。
       }
     });
   };
+  function productionDownBaseV70_(d){
+    if(!d?.verified||!Number.isSafeInteger(d.asOf)||!Number.isSafeInteger(d.downtimeMs)||d.downtimeMs<0)return null;
+    if(d.activeDown){
+      if(!Number.isSafeInteger(d.downStart)||d.downStart>d.asOf)return null;
+      if(d.downtimeMs===d.asOf-d.downStart)return v10ScheduledWorkMs_(d.downStart,d.asOf);
+      return null;
+    }
+    return d.downtimeMs===0?0:null;
+  }
+  async function prepareProductionDownV70_(order,store,r){
+    const d=r.timeV58;if(!d?.verified)return;
+    const valid=()=>repairState.order===order&&repairState.store===store&&store.timeV58===d;
+    const base=productionDownBaseV70_(d);
+    if(base!==null){store.productionDownV70={d,base};renderDowntimeV58_();return;}
+    try{
+      if(!r.photoEpoch||!window.maintenanceReport?.readProductionDownV70)throw Error("停機區段尚未取得");
+      const amount=await window.maintenanceReport.readProductionDownV70(r.orderNo,r.photoEpoch,d,valid);
+      if(!valid())return;
+      store.productionDownV70={d,base:amount};renderDowntimeV58_();
+    }catch(e){if(valid()){store.productionDownV70={d,error:true};renderDowntimeV58_();}}
+  }
   function renderDowntimeV58_(){
     const s=repairState.store,card=byId("repairDowntimeV58"),v=byId("repairDowntimeValueV58"),hint=byId("repairDowntimeHintV58");
     if(!card||!v||!hint)return;
     const d=s?.timeV58;card.hidden=!window.__mrTimeV58Ready&&!d;
     if(!d||!d.verified){v.textContent="--:--:--";hint.textContent=d?.pending?"前次操作尚未核對，請重新整理":"此工單尚無可核對的停機區段";return;}
-    const seconds=Math.floor((Math.max(0,Number(d.downtimeMs)||0)+(d.activeDown?Math.max(0,Date.now()-Number(d.asOf)):0))/1000);
+    const p=s.productionDownV70?.d===d?s.productionDownV70:null;
+    const base=p?.base??productionDownBaseV70_(d);
+    if(base===null){v.textContent="--:--:--";hint.textContent=p?.error?"停機區段未取得，請重新開啟工單":"正在核對停機區段…";return;}
+    const now=Math.max(Date.now(),d.asOf);
+    const seconds=Math.floor((base+(d.activeDown?v10ScheduledWorkMs_(d.asOf,now):0))/1000);
     v.textContent=[Math.floor(seconds/3600),Math.floor(seconds/60)%60,seconds%60].map(x=>String(x).padStart(2,"0")).join(":");
     card.style.background=d.activeDown?"#fff5f5":"#eff8f2";card.style.color=d.activeDown?"#a32b2b":"#176843";
-    hint.textContent=d.activeDown?"停機計時中（待料／外修仍持續）":seconds?"已停止停機計時":"未記錄停機";
+    const time=new Date(now+8*3600000),minute=time.getUTCHours()*60+time.getUTCMinutes();
+    const inShift=(minute>=480&&minute<720)||(minute>=780&&minute<1020);
+    hint.textContent=(d.activeDown?(inShift?"停機計時中（待料／外修仍累計）":minute>=720&&minute<780?"午休暫停，13:00 自動續算":"非上班時段暫停，08:00 自動續算"):(d.downtimeMs>0?"設備已復機，停機計時停止":"未記錄停機"))+"｜08:00–12:00、13:00–17:00";
   }
   setInterval(()=>{if(!byId("repairDetailCard").classList.contains("hidden"))renderDowntimeV58_()},1000);
   byId("repairConfirmV58").onclick=async()=>{
