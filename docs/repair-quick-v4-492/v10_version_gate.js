@@ -14,7 +14,7 @@
   monthlyBtn.disabled=true;
   const oldTitle=repairBtn.getAttribute("title")||"";
   const oldButtonLabel=repairBtn.textContent;
-  const scriptVersion="20261207-v68-close-flow";
+  const scriptVersion="20261209-v70-production-downtime";
   window.__mrRelayV2Ready=false;
   window.__mrTextV58Ready=false;
   window.__mrTimeV58Ready=false;
