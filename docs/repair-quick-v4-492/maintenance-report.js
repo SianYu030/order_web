@@ -425,13 +425,13 @@ function render(){
  refreshReportDepartments();
  renderMachineHistory();
  ["mrExportPpt","mrExportPng"].forEach(id=>{if($(id))$(id).disabled=pptExporting||!state.loaded||state.busy||state.timeBusy||!!state.error;});
- $("mrReload").disabled=state.busy; $("mrReload").textContent=state.busy?"同步中…":"↻ 更新資料";
+ $("mrReload").disabled=false; $("mrReload").textContent=state.busy?"取消同步":"↻ 更新資料";
  if(!state.loaded){
   const notice=$("mrFetchStatus");
   $("mrKpis").innerHTML='<div class="mr-panel" style="grid-column:1/-1"><h3>尚未取得正式統計</h3><p class="mr-muted">工單與歷史封存核對完成後先顯示件數與明細，計時資料獨立載入。未取得的資料不顯示為 0。</p></div>';
   $("mrPanels").innerHTML="";$("mrLists").innerHTML="";$("mrMachineHistory").hidden=true;
   notice.className=state.busy?"mr-notice":"mr-notice alert";
-  notice.textContent=state.busy?"正在從正式工單及歷史封存更新月報…":state.error?"目前無法完整讀取月報："+state.error+"。未取得的統計不顯示為 0。":"尚未確認最新正式工單，請按「更新資料」。";
+  notice.textContent=state.busy?(state.loadStage||"正在更新月報…"):state.error?"目前無法完整讀取月報："+state.error+"。未取得的統計不顯示為 0。":"尚未確認最新正式工單，請按「更新資料」。";
   $("mrMonth").value=state.month;
   $("mrDepts").querySelectorAll("button").forEach(b=>{const selected=b.dataset.dept===state.dept;b.classList.toggle("sel",selected);b.setAttribute("aria-pressed",selected)});
   return;
@@ -458,7 +458,7 @@ function render(){
  $("mrLists").innerHTML=monthOrderPanelV58(tm,monthly,special)+(otherOpen.length?renderList("open",otherOpen,'其他月份未結設備工單（'+otherOpen.length+' 件）'):"")+
   renderList("special",special,'▣ '+esc(SPECIAL)+'（本月共 '+special.length+' 件）')+(historyPending.length?renderHistoryPending(historyPending):"");
  const notice=$("mrFetchStatus");
- if(state.busy){notice.className="mr-notice";notice.textContent="正在更新工單及歷史封存，下方為上次已核對資料。";}
+ if(state.busy){notice.className="mr-notice";notice.textContent=(state.loadStage||"正在更新月報…")+" 下方為上次已核對資料。";}
  else if(state.error){
   notice.className="mr-notice alert";
   notice.textContent="目前無法完整讀取月報："+state.error+"。下方如有資料，是先前快取，不代表即時統計。";
@@ -488,7 +488,7 @@ function make(){
  $("mrMachine").onchange=e=>{state.machine=e.target.value;state.machinePage=0;state.page={done:0,open:0,special:0};render()};
  $("mrMachinePeriod").onchange=e=>{state.machinePeriod=e.target.value==="month"?"month":"all";state.machinePage=0;render()};
  $("mrMachineHistory").addEventListener("click",e=>{const b=e.target.closest("button[data-machine-page]");if(!b)return;state.machinePage=Math.max(0,state.machinePage+Number(b.dataset.machinePage));render()});
- $("mrReload").onclick=()=>reload();
+ $("mrReload").onclick=()=>state.busy?cancelReportReloadV71_():reload();
  $("mrExportPpt").onclick=()=>exportPpt("pptx");
  $("mrExportPng").onclick=()=>exportPpt("png");
  $("mrLists").addEventListener("click",e=>{
@@ -524,7 +524,11 @@ async function prepareReportRequest(action,requestId,token,extra,valid,deadline)
 }
 async function readReportPart(action,params,token,valid,deadline){
  reportGuard(token,valid);const left=deadline-Date.now();if(left<=0)throw Error("資料查詢逾時");
- const result=await reportDeadline(jsonp_(action,params,Math.min(12000,left)),left,"資料查詢逾時");
+ // History receipts are consumed on first successful server read. Use the existing
+ // supported single-response reader rather than automatically requesting the
+ // same part through a second transport after a failed response.
+ const read=action==="monthlyHistoryResultV1"?repairLegacyJsonp_:jsonp_;
+ const result=await reportDeadline(read(action,params,Math.min(12000,left)),left,"資料查詢逾時");
  reportGuard(token,valid);return result;
 }
 async function readReportSnapshot(action,requestId,token,valid,deadline,validateMeta,field){
@@ -570,23 +574,36 @@ async function refreshTimeV58(){
  }catch(e){if(valid())state.timeError=String(e?.message||"計時資料讀取失敗")}
  finally{if(valid()){state.timeBusy=false;render()}}
 }
+function cancelReportReloadV71_(){
+ if(!state.busy)return;
+ ++reportRevision;++timeRevisionV58;
+ state.busy=false;state.timeBusy=false;state.loadStage="";
+ state.error="已取消同步，可按更新資料重新讀取";
+ render();
+}
 async function reload(){
  if(state.busy||!loader)return;
  const revision=++reportRevision,activeLoader=loader,valid=()=>revision===reportRevision;
- ++timeRevisionV58;timeSnapshotV58=null;state.timeBusy=false;state.timeError="";state.busy=true;state.error="";render();
+ ++timeRevisionV58;timeSnapshotV58=null;state.timeBusy=false;state.timeError="";state.busy=true;state.error="";state.loadStage="正在讀取正式工單及歷史封存…";
  let success=false;
  try{
+  render();
   const token=reportToken();if(!token||token!==reportSession)throw Error("請重新登入以查詢歷史維修資料");
   const livePromise=reportDeadline(activeLoader.load(),32000,"正式工單讀取逾時").then(()=>{
    reportGuard(token,valid);const records=activeLoader.get();
    if(!Array.isArray(records))throw Error("後端未回傳工單清單");
    return records.filter(o=>o&&typeof o==="object"&&/^MR20\d{8}$/.test(String(o.no||"")));
   });
-  const [live,history]=await Promise.all([livePromise,loadHistory(token,valid)]);
+  let liveDone=false,historyDone=false;
+  const progress=()=>{if(!valid())return;state.loadStage=liveDone?"正式工單已取得，正在核對歷史封存…":historyDone?"歷史封存已取得，正在讀取正式工單…":"正在讀取正式工單及歷史封存…";render()};
+  const [live,history]=await reportDeadline(Promise.all([
+   livePromise.then(rows=>{liveDone=true;progress();return rows}),
+   loadHistory(token,valid).then(rows=>{historyDone=true;progress();return rows})
+  ]),36000,"月報同步逾時，請按更新資料重試");
   reportGuard(token,valid);
   state.orders=mergeReportOrders(live,history);state.loaded=true;state.syncedAt=Date.now();state.error="";success=true;
  }catch(err){if(valid())state.error=String(err?.message||err||"同步失敗");}
- finally{if(valid()){state.busy=false;if(success){void refreshTimeV58()}else{render()}}}
+ finally{if(valid()){state.busy=false;state.loadStage="";if(success){void refreshTimeV58()}else{++reportRevision;render()}}}
 }
 window.maintenanceReport={
  async readProductionDownV70(orderNo,epoch,d,valid){
