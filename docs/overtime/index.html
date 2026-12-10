@@ -8,7 +8,7 @@
   <title>業務假日或臨時加班登記｜系統櫃廠</title>
   <link rel="stylesheet" href="./style.css?v=1.1.47">
   <script src="https://accounts.google.com/gsi/client" async defer></script>
-  <script src="./app.js?v=1.1.47" defer></script>
+  <script src="./app.js?v=1.1.48" defer></script>
   <script src="./overtime-client.js?v=1.1.47" defer></script>
 
   <script src="./management-ui.js?v=1.2.4" defer></script>
@@ -140,7 +140,7 @@
     <section id="view-entry" class="view">
       <div class="section-heading">
         <div><h2>新增登記</h2><p>選擇日期、人員及時數，送出後先等待主管核准。</p></div>
-        <span class="version">V1.1.47</span>
+        <span class="version">V1.1.48</span>
       </div>
 
       <form id="entryForm" novalidate>
@@ -245,7 +245,7 @@
         <p id="historySummary" class="helper" role="status" aria-live="polite">請先輸入自己的工號查詢。</p>
         <button id="refreshHistory" class="secondary-btn history-refresh" type="button">重新讀取</button>
         <div id="historyList" class="history-list" aria-live="polite"></div>
-        <p class="helper small history-security-note">目前僅能查詢這台瀏覽器保留申請憑證的紀錄，跨手機或清除瀏覽器資料後可能無法查詢。工號只是篩選條件，取消仍需原申請憑證驗證；已核准的加班不可自行取消。</p>
+        <p class="helper small history-security-note">輸入工號即可查詢加班日期、時數與審核狀態，手機與電腦皆可使用。取消申請仍須使用原申請裝置的憑證；已核准的加班不可自行取消。</p>
       </section>
     </section>
 
@@ -321,7 +321,7 @@
     </section>
   </main>
 
-  <footer class="footer">業務假日或臨時加班登記 · V1.1.44</footer>
+  <footer class="footer">業務假日或臨時加班登記 · V1.1.48</footer>
 </div>
 
 <dialog id="confirmDialog">
