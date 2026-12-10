@@ -1071,7 +1071,7 @@
     if (!entries.length) {
       var none = document.createElement("div");
       none.className = "empty";
-      none.textContent = online ? "目前所選員工在此月沒有登記時數。" : "本機目前沒有此人員的展示登記。";
+      none.textContent = PORTAL==="employee" ? "查無加班紀錄。" : online ? "目前所選員工在此月沒有登記時數。" : "本機目前沒有此人員的展示登記。";
       list.appendChild(none);
       return;
     }
@@ -1089,7 +1089,8 @@
         identity.className="history-person";
         identity.textContent=(entry.employee_code?entry.employee_code+" ":"")+entry.employee_name;
         left.append(heading,identity,detail);
-      }else left.append(heading,detail);
+      }else if(entry.publicLookup){left.append(heading);}
+      else left.append(heading,detail);
       if(PORTAL==="employee"){
         const status=document.createElement("span");
         status.className="history-status";
@@ -1105,7 +1106,7 @@
             cancelBtn.className="history-cancel";
             cancelBtn.addEventListener("click",async function(){
               cancelBtn.disabled=true;
-              try{await cancelOwnRequest(entry.remoteId,tokenRecord.receipt_token,entry.date,entry.employee_name||"");}
+              try{await cancelOwnRequest(entry.remoteId,tokenRecord.receipt_token,entry.date,entry.employee_name||entry.employee_code||"");}
               finally{cancelBtn.disabled=false;}
             });
             card.append(cancelBtn);
@@ -1139,12 +1140,6 @@
       list.appendChild(card);
     });
   }
-  // The server-generated request_no embeds the real employee ID; public_key is a UUID.
-  // Only compare the ID AFTER the server has verified this browser's receipt token.
-  function employeeCodeFromRequestNo(requestNo){
-    const match=/^BUS-[0-9]{8}-(?:E4|E5)-(.+)-[0-9A-F]{8}$/i.exec(String(requestNo||""));
-    return match?match[1]:"";
-  }
   var historyLookupCounter=0;
   async function refreshHistory() {
     if(PORTAL==="employee"){
@@ -1152,52 +1147,22 @@
       const code=String($("ownEmployeeId").value||"").trim();
       const list=$("historyList"),summary=$("historySummary");
       list.replaceChildren();
-      if(!code){
-        summary.textContent="請先輸入自己的工號查詢。";
-        return;
-      }
-      if(!window.OvertimeApi){
-        summary.textContent="網站查詢元件未載入，請重新整理頁面。";
-        return;
-      }
-      // Do not compare public_key to employee ID: public_key is a UUID, not a work number.
-      const saved=window.OvertimeApi.localReceipts().filter(x=>x.id&&x.receipt_token);
-      if(!saved.length){
-        summary.textContent="這台瀏覽器沒有保存加班申請憑證。這不代表公司沒有登記紀錄；請使用原申請裝置查詢。";
-        return;
-      }
+      if(!code){summary.textContent="請先輸入工號查詢。";return;}
+      if(!/^[A-Za-z0-9_-]{1,40}$/.test(code)){summary.textContent="請輸入正確工號。";return;}
+      if(!window.OvertimeApi){summary.textContent="網站查詢元件未載入，請重新整理頁面。";return;}
       const searchBtn=$("ownHistorySearch"),refreshBtn=$("refreshHistory");
       searchBtn.disabled=true;refreshBtn.disabled=true;
-      summary.textContent="正在向公司後端核對本機加班申請…";
+      summary.textContent="正在查詢加班紀錄…";
       try{
-        const verified=[];
-        let failed=0;
-        // Batch reads prevent a busy shared device from sending 120 concurrent requests.
-        for(let offset=0;offset<saved.length;offset+=8){
-          const group=saved.slice(offset,offset+8);
-          const results=await Promise.allSettled(group.map(x=>
-            window.OvertimeApi.receipt(x.id,x.receipt_token)));
-          if(sequence!==historyLookupCounter||code!==String($("ownEmployeeId").value||"").trim())return;
-          results.forEach((result,i)=>{
-            if(result.status!=="fulfilled"||!result.value.record||
-               result.value.record.id!==group[i].id){failed++;return;}
-            const record=result.value.record;
-            const realId=employeeCodeFromRequestNo(record.request_no);
-            if(!realId||realId.toUpperCase()!==code.toUpperCase())return;
-            verified.push({
-              date:record.date,kind:"加班",hours:record.hours,reason:record.reason,
-              status:record.status,manager:record.manager,employee_code:realId,employee_name:record.employee_name,
-              remoteId:record.id
-            });
-          });
-        }
-        verified.sort((a,b)=>String(b.date).localeCompare(String(a.date)));
-        renderHistoryItems(verified,false);
-        summary.textContent=verified.length?"查詢完成，共 "+verified.length+" 筆加班申請。":
-          "這台瀏覽器沒有此工號可驗證的加班紀錄，請確認工號及原申請裝置。";
-        if(failed)summary.textContent+=" 部分本機憑證未能驗證，請稍後重新讀取。";
+        const result=await window.OvertimeApi.call("history_by_employee",{employee_id:code});
+        if(sequence!==historyLookupCounter||code!==String($("ownEmployeeId").value||"").trim())return;
+        if(!Array.isArray(result.records))throw Error("後端回傳格式錯誤");
+        const entries=result.records.map(x=>({date:x.date,kind:"加班",hours:x.hours,status:x.status,remoteId:x.id,publicLookup:true,employee_code:code}));
+        renderHistoryItems(entries,true);
+        summary.textContent=entries.length?"查詢完成，共 "+entries.length+" 筆加班申請。":"查無此工號的加班紀錄。";
+        if(result.truncated)summary.textContent+=" 僅顯示最近 500 筆。";
       }catch(e){
-        if(sequence===historyLookupCounter)summary.textContent="查詢失敗："+e.message+"。請確認網路後重新讀取。";
+        if(sequence===historyLookupCounter)summary.textContent="查詢失敗："+e.message+"。請稍後重新讀取。";
       }finally{
         searchBtn.disabled=false;refreshBtn.disabled=false;
       }
