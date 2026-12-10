@@ -78,9 +78,9 @@ async function readAuth(req:Request){
  if(!account?.enabled||account.must_change||!["admin","supervisor"].includes(account.role))return null;
  return account;
 }
-async function rate(req:Request){
+async function rate(req:Request,scope="overtime"){
  const ip=(req.headers.get("cf-connecting-ip")||req.headers.get("x-real-ip")||req.headers.get("x-forwarded-for")||"anonymous").split(",")[0].slice(0,70);
- const digest=await sha256("overtime:"+ip);
+ const digest=await sha256(scope+":"+ip);
  const {data,error}=await db.rpc("overtime_web_allow_submit",{p_hash:digest});
  if(error)throw error;
  return Boolean(data);
@@ -138,6 +138,22 @@ Deno.serve(async(req:Request)=>{
    await db.from("overtime_web_audit").insert({request_id:data.id,actor:"employee-portal",action:"submitted",details:{department,employee_id}});
    await notifyGoogle(data.id,"submit");
    return response({ok:true,record:clean(data),receipt_token:token,message:"申請已送入安全後端，Google 試算表尚待同步，尚未正式核准。"},200,origin);
+  }
+  // Public read-only lookup, approved by system owner. No names, reasons, manager identities or tokens.
+  if(action==="history_by_employee"){
+   const code=String(body.employee_id||"").trim();
+   if(!/^[A-Za-z0-9_-]{1,40}$/.test(code))return response({ok:false,error:"請輸入正確工號"},400,origin);
+   if(!await rate(req,"overtime-history"))return response({ok:false,error:"查詢次數過多，請稍後再試"},429,origin);
+   const {data,error}=await db.from("overtime_web_requests")
+    .select("id,work_date,hours,status,manager_name").eq("employee_id",code)
+    .order("work_date",{ascending:false}).order("id",{ascending:true}).limit(501);
+   if(error)throw error;
+   const rows=data||[];
+   return response({ok:true,truncated:rows.length>500,records:rows.slice(0,500).map(x=>({
+    id:x.id,date:x.work_date,hours:Number(x.hours),
+    status:x.manager_name==="員工自行取消"&&x.status==="已駁回"?"已取消":
+     x.manager_name==="員工自行取消"&&x.status==="駁回待同步"?"取消處理中":x.status
+   }))},200,origin);
   }
   if(action==="receipt"){
    const id=String(body.id||""),token=String(body.receipt_token||"");
