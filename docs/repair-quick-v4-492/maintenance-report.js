@@ -234,7 +234,7 @@ function monthAdd(key,delta){const [y,m]=key.split("-").map(Number);const d=new 
 function panelTrend(items){
  const months=Array.from({length:6},(_,i)=>monthAdd(state.month,i-5));
  const value=months.map(k=>items.filter(o=>orderMonth(o)===k).length);
- const max=Math.max(1,...value),w=320,h=118,left=15,right=305,top=14,bot=100;
+ const max=Math.max(1,...value),w=320,h=118,left=23,right=297,top=28,bot=100;
  const pts=value.map((n,i)=>[left+(right-left)*i/5,bot-(bot-top)*n/max]);
  const grid=[0,.5,1].map(fr=>'<line x1="'+left+'" y1="'+(bot-(bot-top)*fr)+'" x2="'+right+'" y2="'+(bot-(bot-top)*fr)+'" stroke="#e3edf8"/>').join("");
  return '<svg class="mr-chart" viewBox="0 0 320 118" role="img" aria-label="最近六個月報修件數趨勢">'+grid+
