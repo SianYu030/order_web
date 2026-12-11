@@ -62,7 +62,10 @@
     },true);
     return;
   }
-  const MB=1048576, CHUNK=2*MB, MAX_PHOTO=(publicGuest?15:100)*MB, MAX_VIDEO=(publicGuest?100:500)*MB;
+  const MB=1048576, CHUNK=2*MB;
+  function maxPhotoBytesV75_(){return (publicGuest?(window.__mrAttachmentCapsV75===true?20:15):100)*MB;}
+  function maxVideoBytesV75_(){return (publicGuest?(window.__mrAttachmentCapsV75===true?150:100):500)*MB;}
+  window.__mrAttachmentCapsV75=false;
   const VIDEO=/\.(mp4|mov|m4v|3gp|webm|mkv)$/i, PHOTO=/\.(jpg|jpeg|png|webp|heic|heif)$/i;
   // A few Android camera apps export extensionless files or .3gpp, with
   // the actual container given by the MIME type. The receiver still checks
@@ -365,11 +368,13 @@
       result.fastBatchV2=receiverFastCaps.batch&&cloudHealth.ready&&cloudHealth.batch;
       // Timestamp the actual cloud check, not the later completion of GAS auth.
       fastHealthAt=fastHealthSnapshot?.ready===true?fastHealthSnapshotAt:0;
+      window.__mrAttachmentCapsV75=publicGuest&&result.guestAllowed===true&&result.maxGuestPhotoMb===20&&result.maxGuestVideoMb===150&&result.maxGuestFilesPerOrderDay===24&&result.maxGuestMbPerOrderDay===500&&result.maxPhotoMb===20&&result.maxVideoMb===150;
       preflightCache=result;
+      if(!qaMode)window.repairVideoTestBridge?.showAuthorized?.();
       preflightCacheAt=Date.now();
       return result;
     }).catch(error=>{
-      preflightCache=null;
+      preflightCache=null;window.__mrAttachmentCapsV75=false;
       throw error;
     }).finally(()=>{preflightPromise=null});
     return preflightPromise;
@@ -601,7 +606,7 @@
     const key=sessionKey||mediaKeys_([file],identity,kind)[0];
     const already=identity?cachedReceipt_(file,key):null;
     if(already)return already;
-    const max=kind.endsWith('影片')?MAX_VIDEO:MAX_PHOTO;
+    const max=kind.endsWith('影片')?maxVideoBytesV75_():maxPhotoBytesV75_();
     if(file.size>max)throw new Error(file.name+' 超過 '+Math.floor(max/MB)+' MB');
     const uploadName=uploadMediaName(file,kind);
     const encoder=makeChunkEncoder_(file);
@@ -638,7 +643,7 @@
     const fastKey=key+':fast-intake-v1';
     const wasFast=identity&&storageGet(fastKey)==='1';
     const textArchiveRetry=identity&&storageGet(key+':text-archive-v69')==='1';
-    const eligible=publicGuest&&mediaLayout===2&&file.size<=50*MB;
+    const eligible=publicGuest&&mediaLayout===2&&file.size<=(kind.endsWith('影片')?50:15)*MB;
     if(wasFast||(eligible&&session.offset===0&&fastAllowed&&window.repairFastIntakeV1)){
       if(!eligible||!window.repairFastIntakeV1)throw new Error('原雲端直傳工作階段待確認，停止重傳');
       let reserved=!!wasFast;
@@ -861,7 +866,7 @@
       const file=input.files&&input.files[0];
       clearVideo(prefix);
       if(!file)return;
-      if(!VIDEO.test(file.name)||!file.size||file.size>MAX_VIDEO){
+      if(!VIDEO.test(file.name)||!file.size||file.size>maxVideoBytesV75_()){
         alert('僅接受 MP4／MOV／M4V／WEBM，單支影片不超過 500 MB');
         return;
       }
