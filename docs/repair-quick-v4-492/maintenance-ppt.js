@@ -1,9 +1,9 @@
-/* V46: one-click, single-slide 4K 16:9 PowerPoint or PNG report. */
+/* V77: 4K overview plus complete paginated PPT detail; PNG remains overview. */
 (function(){
 "use strict";
 const W=1920,H=1080,S=2, M=36, INK="#173b5a", BLUE="#145ca7", MUTED="#526c82", LINE="#d6e3ef";
 const palette=["#146bd2","#20a5df","#39a574","#f5a623","#9e72dd","#8d9aa9"];
-const tones=[["#e5f1fd","#145da8"],["#e2f5e8","#1b714c"],["#fff3df","#a3590d"],["#ffeded","#bc3f3f"],["#f1ecfa","#6844a0"],["#e2f7f2","#13776e"],["#fff8e8","#986014"]];
+const tones=[["#e5f1fd","#145da8"],["#e2f5e8","#1b714c"],["#fff3df","#a3590d"],["#ffeded","#bc3f3f"],["#f1ecfa","#6844a0"],["#e2f7f2","#13776e"],["#fff8e8","#986014"],["#ffeded","#bc3f3f"]];
 const string=v=>v==null||v===""?"未登錄":String(v);
 function makeCanvas(){
  const canvas=document.createElement("canvas");canvas.width=W*S;canvas.height=H*S;
@@ -58,10 +58,10 @@ function tablePreview(c,section,x,y,w,h,limit,ratios,showCount=true){
 }
 function summary(m){
  const {canvas,c}=makeCanvas();header(c,m,m.title,m.scope+" ｜ 維修總覽");
- const width=(W-2*M-12*6)/7;
+ const width=(W-2*M-12*(m.kpis.length-1))/m.kpis.length;
  m.kpis.forEach((k,i)=>{const x=M+i*(width+12),[bg,fg]=tones[i];rect(c,x,110,width,116,bg,LINE,10);
  txt(c,fit(c,k[0],width-16,23,true),x+width/2,121,23,fg,true,"center");
- txt(c,fit(c,k[1],width-16,41,true),x+width/2,151,41,fg,true,"center");
+ let size=41;while(size>24&&fit(c,k[1],width-16,size,true)!==String(k[1]))size--;txt(c,fit(c,k[1],width-16,size,true),x+width/2,151,size,fg,true,"center");
  txt(c,fit(c,k[2],width-16,17),x+width/2,201,17,fg,false,"center");
  });
  const y=241,h=282,gap=12,cw=(W-2*M-gap*3)/4;
@@ -90,8 +90,60 @@ function summary(m){
  tablePreview(c,m.sections[1],M+half+gap,539,half,288,4,[.19,.12,.09,.18,.25,.10,.07]);
  const special=m.sections[2], specialTitle=special.shortTitle+(m.specialSummary?" ｜ "+m.specialSummary:"");
  tablePreview(c,{...special,shortTitle:specialTitle},M,840,W-2*M,183,3,[.14,.09,.08,.43,.12,.14]);
- footer(c,m,"16:9 總覽 ｜ 完整明細請至網站查閱");return canvas;
+ footer(c,m,m.sections.some(s=>s.rows.length)?"16:9 總覽 ｜ PPT 後續頁為完整明細":"16:9 總覽");return canvas;
 }
+
+// All rows and all wrapped cell lines are retained. Oversized rows continue on the next page.
+function detailGeometry(section){
+ const inner=W-2*M-24;
+ const weights=section.ratios;
+ if(weights.length!==section.headers.length||weights.some(n=>!Number.isFinite(n)||n<=0))throw Error("明細欄寬設定錯誤");
+ const total=weights.reduce((a,b)=>a+b,0);
+ return {sizes:weights.map(n=>inner*n/total),inner,size:22,lh:30,top:172,bottom:970};
+}
+function planDetails(c,section){
+ const g=detailGeometry(section),pages=[];let page=[],used=0;
+ const capacity=g.bottom-g.top;
+ function flush(){if(page.length){pages.push(page);page=[];used=0;}}
+ section.rows.forEach((row,index)=>{
+  if(row.length!==g.sizes.length)throw Error("明細欄位數量不一致");
+  const cells=row.map((v,i)=>wrap(c,string(v),g.sizes[i]-18,g.size,i===0));
+  const lines=Math.max(...cells.map(a=>a.length),1);let offset=0;
+  while(offset<lines){
+   let take=Math.floor((capacity-used-16)/g.lh);
+   if(take<1){flush();continue}
+   if(offset===0&&lines<=Math.floor((capacity-16)/g.lh)&&take<lines&&used){flush();continue}
+   take=Math.min(take,lines-offset);
+   const height=take*g.lh+16;
+   page.push({index,offset,take,height,cells:cells.map(a=>a.slice(offset,offset+take))});
+   used+=height;offset+=take;
+   if(offset<lines)flush();
+  }
+ });flush();return pages;
+}
+function renderDetail(c,m,section,rows,page,total){
+ const g=detailGeometry(section),x=M+12;
+ header(c,m,m.title,m.scope+" ｜ 完整工單明細");
+ panel(c,M,110,W-2*M,903,section.shortTitle+"（"+section.rows.length+" 筆）",section.color);
+ txt(c,"第 "+page+" / "+total+" 頁",W-M-14,124,21,MUTED,true,"right");
+ rect(c,x,146,g.inner,26,"#e7f0f8");
+ let xx=x;section.headers.forEach((v,i)=>{txt(c,fit(c,v,g.sizes[i]-18,20,true),xx+9,149,20,INK,true);xx+=g.sizes[i]});
+ let y=g.top;
+ for(const row of rows){
+  rect(c,x,y,g.inner,row.height,row.index%2?"#fff":"#f6f9fc");
+  xx=x;
+  row.cells.forEach((lines,i)=>{
+   if(i===0&&row.offset&&lines.length===0)txt(c,fit(c,"↳ 續第 "+(row.index+1)+" 筆",g.sizes[i]-18,18),xx+9,y+8,18,MUTED);
+   lines.forEach((v,k)=>txt(c,v,xx+9,y+8+k*g.lh,g.size,i===0?BLUE:INK,i===0));
+   xx+=g.sizes[i];
+  });
+  y+=row.height;line(c,x,y,x+g.inner,y);
+ }
+ // Notes are informational; the complete table content is never shortened.
+ clippedText(c,section.note||"",M+14,978,W-2*M-28,17,MUTED,false,2,20);
+ footer(c,m,"完整明細 ｜ "+section.shortTitle+" "+page+"/"+total);
+}
+
 const xml=s=>'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'+s;
 const P="http://schemas.openxmlformats.org/presentationml/2006/main", A="http://schemas.openxmlformats.org/drawingml/2006/main", R="http://schemas.openxmlformats.org/officeDocument/2006/relationships", PK="http://schemas.openxmlformats.org/package/2006/relationships", CT="http://schemas.openxmlformats.org/package/2006/content-types";
 const ns=' xmlns:a="'+A+'" xmlns:r="'+R+'" xmlns:p="'+P+'"';
@@ -154,9 +206,22 @@ async function open(m,authorized,format="pptx"){
  try{
   if(document.fonts?.ready)await document.fonts.ready;check();
   canvas=summary(m);const image=await png(canvas);check();
-  if(format==="png"){download(image,m.fileName+"_16x9.png");return}
-  const bytes=new Uint8Array(await image.arrayBuffer());check();
-  const file=new Blob(zipParts(deckEntries([bytes])),{type:"application/vnd.openxmlformats-officedocument.presentationml.presentation"});
+  if(format==="png"){download(image,m.fileName+"_總覽_16x9.png");return}
+  const images=[new Uint8Array(await image.arrayBuffer())];check();
+  canvas.width=1;canvas.height=1;
+  const detailSections=[...m.sections].sort((a,b)=>Number(b.shortTitle==="本月設備維修工單完整明細")-Number(a.shortTitle==="本月設備維修工單完整明細"));
+  for(const section of detailSections){
+   if(!section.rows.length)continue;
+   // The complete monthly table already includes all completed orders.
+   if(section===m.sections[0]&&detailSections.some(x=>x.shortTitle==="本月設備維修工單完整明細"&&x.rows.length>=section.rows.length))continue;
+   let frame=makeCanvas();canvas=frame.canvas;
+   const pages=planDetails(frame.c,section);canvas.width=1;canvas.height=1;
+   for(const [i,rows] of pages.entries()){
+    check();frame=makeCanvas();canvas=frame.canvas;renderDetail(frame.c,m,section,rows,i+1,pages.length);
+    const b=await png(canvas);check();images.push(new Uint8Array(await b.arrayBuffer()));canvas.width=1;canvas.height=1;
+   }
+  }
+  check();const file=new Blob(zipParts(deckEntries(images)),{type:"application/vnd.openxmlformats-officedocument.presentationml.presentation"});
   download(file,m.fileName+"_16x9.pptx");
  }finally{if(canvas){canvas.width=1;canvas.height=1}if(active===session)active=null}
 }

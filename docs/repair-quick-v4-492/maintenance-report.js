@@ -410,7 +410,7 @@ function buildPptModel(){
  const allTypes=countsBy(monthly,"type"),types=allTypes.length>5?[...allTypes.slice(0,5),["其他",allTypes.slice(5).reduce((n,x)=>n+x[1],0)]]:allTypes;
  const trend=Array.from({length:6},(_,i)=>monthAdd(state.month,i-5)).map(k=>[Number(k.slice(5))+"月",regular.filter(o=>orderMonth(o)===k).length]);
  const exportTime=timeModelV58(),cards=reportTimeCardsV72_(exportTime,monthly);
- const kpis=[["報修總數",total+" 件","所選月份"],["已完成",done.length+" 件","依報修月份"],["本月未完成",total-done.length+" 件","依報修月份"],["通報停機",stop+" 件","報修時勾選"],cards.work,["完成率",rate,"所選月份工單"],["特殊作業",special.length+" 件","另列統計"]];
+ const kpis=[["報修總數",total+" 件","所選月份"],["已完成",done.length+" 件","依報修月份"],["本月未完成",total-done.length+" 件","依報修月份"],["通報停機",stop+" 件","報修時勾選"],cards.work,["完成率",rate,"所選月份工單"],["特殊作業",special.length+" 件","另列統計"],cards.down];
  const section=(shortTitle,headers,rows,ratios,color,note)=>({shortTitle,headers,rows,ratios,color,note});
  const sections=[
  section("已完成工單",["工單編號","報修日期","廠區","機台設備","維修內容","處理人","工時(h)"],done.map(o=>[o.no,recordDate(o)||orderMonth(o),reportDept(o),displayMachine(o),o.content||o.issue,o.technician,reportHours(o)]),[.15,.12,.075,.16,.295,.10,.10],"#25815b","依工單報修月份歸類；未登錄工時不推定為零，維修工時非停機時數。"),
@@ -422,7 +422,9 @@ function buildPptModel(){
  if(depts.length>7)sections.push(section("各廠區報修件數完整統計",["廠別","報修件數"],depts,[.7,.3],"#145ca7","總覽圖表將較後面的廠別合併為其他廠區合計；本頁列出各廠別實際件數。"));
  const tm=timeModelV58();
  const timeRows=monthOrderTimesV58(tm,monthly,special);
- sections.push(section("本月工單時間明細",MONTH_TIME_HEADERS_V58,timeRows.map(r=>[r.no,r.dept,r.machine,r.status,r.work,r.down,r.report,r.restore,r.close]),[.16,.07,.17,.09,.10,.10,.105,.105,.10],"#145ca7","本月已核對時間區段；原登錄為舊工單累計值。未登錄不視為零。"));
+ const timeDetail=(title,rows)=>section(title,["工單編號","廠區","機台設備","狀態","維修內容／處理人","停機時間","維修工時","報修時間","設備修復","維修結案"],rows.map(r=>[r.no,r.dept,r.machine,r.status,r.content+"\n"+r.technician,r.down,r.work,r.report,r.restore,r.close]),[.12,.05,.11,.07,.22,.08,.08,.09,.09,.09],"#145ca7","依報修月份歸類。原登錄為舊工單累計值；未登錄不視為零。");
+ sections.push(timeDetail("本月設備維修工單完整明細",timeRows.filter(r=>r.currentMonth)));
+ if(timeRows.some(r=>!r.currentMonth))sections.push(timeDetail("跨月活動工單明細",timeRows.filter(r=>!r.currentMonth)));
  sections.push(...timeSectionsV58(tm));
  const machineCounts=rankMachinesByDept(monthly);
  if(machineCounts.length>5)sections.push(section("各設備報修件數",["廠區","設備","報修件數"],machineCounts.map(a=>[a.dept,a.machine,a.count+" 件"]),[.18,.64,.18],"#145ca7",machineCountNote(machineCounts)+"；同件數不分名次。"));
