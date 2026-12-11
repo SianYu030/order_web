@@ -896,7 +896,7 @@ html:has(.video-record-controls:not([hidden])),body:has(.video-record-controls:n
           <input id="photoLibrary" type="file" accept="image/*" multiple>
         </label>
       </div>
-      <div class="photo-grid" id="photoPreview"></div><div class="photo-note" id="photoCount"></div><div class="photo-note">照片及影片可多選、分批累加；照片單張上限 15 MB，每次附件合計最多 16 個、300 MB；送出後依 MR 工單號歸檔。</div>
+      <div class="photo-grid" id="photoPreview"></div><div class="photo-note" id="photoCount"></div><div class="photo-note attachment-quota-v75">照片及影片可多選、分批累加；照片單張上限 15 MB，每次附件合計最多 16 個、300 MB；送出後依 MR 工單號歸檔。</div>
         <div class="video-pilot" id="reportVideoPilot">
           <div class="video-actions">
             <label class="filebox video-picker attachment-action attachment-capture" id="reportVideoRecordStart" for="reportVideoCapture">🎥 相機錄影
@@ -1189,7 +1189,7 @@ html:has(.video-record-controls:not([hidden])),body:has(.video-record-controls:n
           </label>
         </div>
         <div class="photo-grid" id="repairPhotoPreview"></div>
-        <div class="photo-note" id="repairPhotoCount">目前尚未選擇維修照片。</div><div class="photo-note">照片及影片可多選、分批累加；照片單張上限 15 MB，每次附件合計最多 16 個、300 MB；儲存後依 MR 工單號歸檔。</div>
+        <div class="photo-note" id="repairPhotoCount">目前尚未選擇維修照片。</div><div class="photo-note attachment-quota-v75">照片及影片可多選、分批累加；照片單張上限 15 MB，每次附件合計最多 16 個、300 MB；儲存後依 MR 工單號歸檔。</div>
         <div class="video-pilot" id="repairVideoPilot">
           <div class="video-actions">
             <label class="filebox video-picker attachment-action attachment-capture" id="repairVideoRecordStart" for="repairVideoCapture">🎥 相機錄影
@@ -2601,18 +2601,26 @@ function revealVerifiedReportV58_(orderNo,hasMedia){
   setTimeout(leave,1000);
 }
 
+function attachmentCapsV75_(){
+ return window.__mrAttachmentCapsV75===true?{files:24,total:500,photo:20,video:150}:{files:16,total:300,photo:15,video:100};
+}
 function attachmentCapacityV73_(photos,videos,legacyLine=false){
- if(photos.length+videos.length>16)return "本次照片及影片合計最多 16 個附件；接收器每日每筆工單仍有總量限制";
- if(photos.some(f=>!f||!f.size||f.size>15*1048576))return "照片單張須大於 0 且不超過 15 MB";
- if(videos.some(f=>!f||!f.size||f.size>100*1048576))return "影片每部須大於 0 且不超過 100 MB";
- if([...photos,...videos].reduce((n,f)=>n+f.size,0)>300*1048576)return "本次附件總容量不得超過 300 MB";
+ const caps=attachmentCapsV75_();
+ if(photos.length+videos.length>caps.files)return "本次照片及影片合計最多 "+caps.files+" 個附件；接收器每日每筆工單仍有總量限制";
+ if(photos.some(f=>!f||!Number.isSafeInteger(f.size)||f.size<=0||f.size>caps.photo*1048576))return "照片單張須大於 0 且不超過 "+caps.photo+" MB";
+ if(videos.some(f=>!f||!Number.isSafeInteger(f.size)||f.size<=0||f.size>caps.video*1048576))return "影片每部須大於 0 且不超過 "+caps.video+" MB";
+ if([...photos,...videos].reduce((n,f)=>n+f.size,0)>caps.total*1048576)return "本次附件總容量不得超過 "+caps.total+" MB";
  if(legacyLine&&(photos.length>12||videos.length>1))return "目前 LINE 後端仍限制 12 張照片及 1 部影片；請減少附件後再送出";
  return "";
 }
 function attachmentSubmitErrorV73_(prefix){
  const photos=prefix==="report"?reportPhotoFiles:repairPhotoFiles;
  const videos=window.repairVideoTestBridge?.getFiles?.(prefix)||[];
- return attachmentCapacityV73_(photos,videos,prefix==="report"&&el("lineNotify").checked&&window.__mrTextMultiV73Ready!==true);
+ const notify=prefix==="report"&&el("lineNotify").checked;
+ const error=attachmentCapacityV73_(photos,videos,notify&&window.__mrTextMultiV73Ready!==true);
+ if(error)return error;
+ if(notify&&window.__mrTextMultiV73Ready===true&&photos.length+videos.length>(window.__mrTextArchiveMaxFilesV75===24?24:16))return "目前文字通知後端附件數量尚未支援本次選取，請減少附件後再送出";
+ return "";
 }
 function releasePhotoPreviewV73_(box){box.querySelectorAll("img[data-preview-url]").forEach(img=>URL.revokeObjectURL(img.dataset.previewUrl));}
 function renderAccumulatedPhotos_(files,previewId,countId,label){
@@ -3344,7 +3352,8 @@ update();
 var qs=new URLSearchParams(location.search);
 if(qs.get("drive_upload")==="1"){for(const prefix of ["report","repair"]){const input=document.getElementById(prefix+"VideoFile");if(input)input.multiple=false;}return;}
 var previewOnly=qs.get("video_test")==="1";
-var MAX_BYTES=(previewOnly?500:100)*1024*1024,items=Object.create(null);
+function maxVideoBytesV75_(){return (previewOnly?500:attachmentCapsV75_().video)*1048576;}
+var items=Object.create(null);
 function el(id){return document.getElementById(id);}
 function mb(n){return (n/1048576).toFixed(1)+" MB";}
 function accepted(file){return /\.(mov|mp4|m4v|3gp|3gpp|webm|mkv)$/i.test(file.name||"")||/^video\//i.test(file.type||"");}
@@ -3371,7 +3380,8 @@ function clearVideo(state){
 function select(state,files,poster,verified){
  if(!files.length)return false;
  if(locked(state)){alert("附件正在處理，請勿變更選取");return false;}
- if(files.some(f=>!accepted(f)||!f.size||f.size>MAX_BYTES)){alert("影片格式或容量不符，每部上限 "+Math.floor(MAX_BYTES/1048576)+" MB；原有影片已保留。");return false;}
+ const maxBytes=maxVideoBytesV75_();
+ if(files.some(f=>!accepted(f)||!f.size||f.size>maxBytes)){alert("影片格式或容量不符，每部上限 "+Math.floor(maxBytes/1048576)+" MB；原有影片已保留。");return false;}
  if(!previewOnly){const photos=state.prefix==="report"?reportPhotoFiles:repairPhotoFiles;const err=attachmentCapacityV73_(photos,[...state.entries.map(x=>x.file),...files]);if(err){alert(err+"；原有影片已保留。");return false;}}
  const added=[];
  try{for(const file of files){const reuse=!!(verified&&verified.file===file&&verified.video&&typeof verified.url==="string"&&verified.url.startsWith("blob:")&&verified.width>0&&verified.height>0);added.push({file,url:reuse?verified.url:URL.createObjectURL(file),video:reuse?verified.video:null,poster:typeof poster==="string"&&poster.startsWith("data:image/jpeg;base64,")&&poster.length<300000?poster:""});}}
@@ -3392,7 +3402,7 @@ window.repairVideoTestBridge={
  getFiles(prefix){return (items[prefix]?.entries||[]).map(x=>x.file);},
  clear(prefix){if(items[prefix])clearVideo(items[prefix]);},
  showUnavailable(){for(const prefix of ["report","repair"]){const pilot=el(prefix+"VideoPilot");if(!pilot)continue;pilot.hidden=false;const hint=pilot.querySelector(".video-hint");if(hint)hint.textContent="附件接收器尚未確認連線；請保留選取的附件，勿重複送單。";}},
- showAuthorized(){for(const prefix of ["report","repair"]){const pilot=el(prefix+"VideoPilot");if(!pilot)continue;pilot.hidden=false;const hint=pilot.querySelector(".video-hint");if(hint)hint.textContent="可多選影片及分批錄影。每部上限 100 MB；照片及影片每次合計 16 個、300 MB。";}}
+ showAuthorized(){const caps=attachmentCapsV75_();for(const prefix of ["report","repair"]){const pilot=el(prefix+"VideoPilot");if(!pilot)continue;pilot.hidden=false;const hint=pilot.querySelector(".video-hint");if(hint)hint.textContent="可多選影片及分批錄影。每部上限 "+caps.video+" MB；照片及影片每次合計 "+caps.files+" 個、"+caps.total+" MB。";}document.querySelectorAll(".attachment-quota-v75").forEach(x=>x.textContent="照片及影片可多選、分批累加；照片單張上限 "+caps.photo+" MB，每次附件合計最多 "+caps.files+" 個、"+caps.total+" MB；依 MR 工單號歸檔。");}
 };
 document.addEventListener("click",function(ev){
   var target=ev.target&&ev.target.closest&&ev.target.closest("#submitBtn,#saveRepairBtn,#completeRepairBtn");
@@ -3408,14 +3418,14 @@ document.addEventListener("click",function(ev){
 </script>
 <script src="./repair-media-view-v58.js?v=20261207-v66-early-poster" defer></script>
 <script src="./repair-deeplink-v58.js?v=20261206-v58-compat" defer></script>
-<script src="./v10_version_gate.js?v=20261211-v73-multiple-attachments" defer></script>
+<script src="./v10_version_gate.js?v=20261211-v75-capacity" defer></script>
 <script src="./repair-drive-bridge.js?v=20261211-v73-multiple-attachments" defer></script>
 <script src="./repair-fast-intake-client.js?v=20261206-v56" defer></script>
-<script src="./repair-direct-upload.js?v=20261211-v73-multiple-attachments" defer></script>
+<script src="./repair-direct-upload.js?v=20261211-v75-capacity" defer></script>
 <script src="./maintenance-ppt.js?v=20261208-rank-r4" defer></script>
 <script src="./repair-time-v58.js?v=20261209-v70-production-downtime" defer></script>
 <script src="./maintenance-report.js?v=20261210-v72-time-visibility" defer></script>
-<script src="./camera-bridge-formal.js?v=20261129-portrait-v5" defer></script>
+<script src="./camera-bridge-formal.js?v=20261211-v75-capacity" defer></script>
 <script src="./repair-master-v1.js?v=20261130-v6" defer></script>
 
 
