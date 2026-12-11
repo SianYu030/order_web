@@ -3317,7 +3317,7 @@ update();
 (function(){
 "use strict";
 var qs=new URLSearchParams(location.search);
-if(qs.get("drive_upload")==="1")return;
+if(qs.get("drive_upload")==="1"){for(const prefix of ["report","repair"]){const input=document.getElementById(prefix+"VideoFile");if(input)input.multiple=false;}return;}
 var previewOnly=qs.get("video_test")==="1";
 var MAX_BYTES=(previewOnly?500:100)*1024*1024,items=Object.create(null);
 function el(id){return document.getElementById(id);}
@@ -3333,7 +3333,7 @@ function show(state){
  const list=document.createElement("div");list.style.cssText="display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:6px;margin-bottom:8px";
  entries.forEach((entry,i)=>{const btn=document.createElement("button");btn.type="button";btn.className="smallbtn";btn.textContent="影片 "+(i+1)+"｜"+mb(entry.file.size);btn.setAttribute("aria-pressed",String(i===state.active));if(i===state.active)btn.style.cssText="background:#18384c;color:white";btn.addEventListener("click",()=>{state.active=i;show(state);});list.appendChild(btn);});
  view.appendChild(list);const entry=entries[state.active];
- function info(){if(entries[state.active]!==entry)return;const video=entry.video,w=video?.videoWidth,h=video?.videoHeight,d=video?.duration;detail.textContent="已選取 "+entries.length+" 部影片｜目前第 "+(state.active+1)+" 部｜"+entry.file.name+"（"+mb(entry.file.size)+"）"+(w&&h?"｜"+w+" × "+h:"")+(Number.isFinite(d)&&d>0?"｜"+d.toFixed(1)+" 秒":"")+(w&&h&&(Math.min(w,h)<1080||Math.max(w,h)<1920)?"｜未達 1080p，可從相簿選原檔":"");}
+ function info(){if(entries[state.active]!==entry)return;const video=entry.video,w=video?.videoWidth,h=video?.videoHeight,d=video?.duration;detail.textContent="已選取 "+entries.length+" 部影片｜目前第 "+(state.active+1)+" 部｜"+entry.file.name+"（"+mb(entry.file.size)+"）"+(w&&h?"｜"+w+" × "+h:"")+(Number.isFinite(d)&&d>0?"｜"+d.toFixed(1)+" 秒｜平均 "+(entry.file.size*8/d/1000000).toFixed(1)+" Mbps":"")+(w&&h&&(Math.min(w,h)<1080||Math.max(w,h)<1920)?"｜未達 1080p，可從相簿選原檔":"");}
  if(!entry.video){const video=document.createElement("video");video.controls=true;video.playsInline=true;video.preload="metadata";if(entry.poster)video.poster=entry.poster;video.src=entry.url;entry.video=video;}
  const video=entry.video;video.controls=true;video.playsInline=true;video.style.cssText="width:100%;max-height:420px;object-fit:contain;background:#132938;border-radius:8px";
  video.onloadedmetadata=info;video.ondurationchange=info;info();view.appendChild(video);
@@ -3373,15 +3373,12 @@ document.addEventListener("click",function(ev){
   var target=ev.target&&ev.target.closest&&ev.target.closest("#submitBtn,#saveRepairBtn,#completeRepairBtn");
   if(!target || qs.get("drive_direct_test")==="1" || window.repairDrive?.enabled || !previewOnly)return;
   var state=items[target.id==="submitBtn"?"report":"repair"];
-  if(!state||!state.file)return;
+  if(!state||!state.entries.length)return;
   var proceed=confirm("影片仍在測試階段，不會上傳或備份。\n按「確定」只送出原本的報修文字及照片；按「取消」返回保留影片預覽。");
   if(proceed){clearVideo(state);return;}
   ev.preventDefault();ev.stopPropagation();ev.stopImmediatePropagation();
 },true);
-["resetBtn","successHomeBtn","againBtn"].forEach(function(id){
-  var button=el(id);
-  if(button)button.addEventListener("click",function(){clearVideo(items.report);});
-});
+// Reset clears selection only after the existing receipt flow permits leaving.
 })();
 </script>
 <script src="./repair-media-view-v58.js?v=20261207-v66-early-poster" defer></script>
