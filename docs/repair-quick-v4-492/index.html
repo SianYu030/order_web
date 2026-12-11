@@ -867,27 +867,27 @@ html:has(.video-record-controls:not([hidden])),body:has(.video-record-controls:n
         <label class="filebox">📷 拍照
           <input id="photo" type="file" accept="image/*" capture="environment">
         </label>
-        <label class="filebox">🖼️ 從相簿選照片
+        <label class="filebox">🖼️ 從相簿選照片（可多選）
           <input id="photoLibrary" type="file" accept="image/*" multiple>
         </label>
       </div>
-      <div class="photo-grid" id="photoPreview"></div><div class="photo-note" id="photoCount"></div><div class="photo-note">照片選填。拍照或從相簿選取都會累加、不覆蓋；送出後依 MR 工單號歸檔。</div>
+      <div class="photo-grid" id="photoPreview"></div><div class="photo-note" id="photoCount"></div><div class="photo-note">照片及影片可多選、分批累加；照片單張上限 15 MB，每次附件合計最多 16 個、300 MB；送出後依 MR 工單號歸檔。</div>
         <div class="video-pilot" id="reportVideoPilot">
           <div class="video-actions">
             <label class="filebox video-picker" id="reportVideoRecordStart" for="reportVideoCapture">🎥 相機錄影
               <input id="reportVideoCapture" type="file" accept="video/*" capture="environment">
             </label>
-            <label class="filebox video-picker">🎞️ 從相簿選影片
-              <input id="reportVideoFile" type="file" accept="video/*,.mov,.mp4,.m4v,.3gp,.3gpp,.webm,.mkv">
+            <label class="filebox video-picker">🎞️ 從相簿選影片（可多選）
+              <input id="reportVideoFile" type="file" accept="video/*,.mov,.mp4,.m4v,.3gp,.3gpp,.webm,.mkv" multiple>
             </label>
           </div>
-          <div class="photo-note video-hint" role="status" aria-live="polite">iPhone 高畫質錄影優先 1080p／60 FPS；裝置不支援時維持 1080p 相容影格率。完成後確認解析度，也可從相簿選取原影片。上限 100 MB。</div>
+          <div class="photo-note video-hint" role="status" aria-live="polite">iPhone 高畫質錄影優先 1080p／60 FPS；裝置不支援時維持 1080p 相容影格率。可從相簿多選原影片，錄影會累加；每部上限 100 MB。</div>
           <div class="video-preview-wrap" id="reportVideoSelected" hidden>
             <div class="video-pilot-detail" id="reportVideoDetails" role="status"></div>
             <div id="reportVideoPreview"></div>
             <div class="video-preview-actions">
               <button type="button" class="smallbtn" id="reportVideoSave">⬇️ 下載影片</button>
-              <button type="button" class="smallbtn video-remove" id="reportVideoClear">✕ 移除影片</button>
+              <button type="button" class="smallbtn video-remove" id="reportVideoClear">✕ 移除目前影片</button>
             </div>
           </div>
         </div>
@@ -904,7 +904,7 @@ html:has(.video-record-controls:not([hidden])),body:has(.video-record-controls:n
           <div class="line-notify-content">
             <div class="line-notify-main">📣 LINE 通知報修</div>
             <div class="line-notify-sub">送出工單後，同步通知機修 LINE 群組。</div>
-            <div class="line-notify-test" id="lineNotifyStatus">勾選時傳送 LINE 文字及報修照片。Google Drive 模式下，照片另暫存於 LINE 影像服務；影片只會備份至 Google Drive／F 槽，不會發到 LINE 群組。</div>
+            <div class="line-notify-test" id="lineNotifyStatus">LINE 發送文字、附件數量及工單連結；照片與影片另行歸檔。</div>
           </div>
         </label>
       </div>
@@ -1159,28 +1159,28 @@ html:has(.video-record-controls:not([hidden])),body:has(.video-record-controls:n
           <label class="filebox">📷 拍照
             <input id="repairPhoto" type="file" accept="image/*" capture="environment">
           </label>
-          <label class="filebox">🖼️ 從相簿選照片
+          <label class="filebox">🖼️ 從相簿選照片（可多選）
             <input id="repairPhotoLibrary" type="file" accept="image/*" multiple>
           </label>
         </div>
         <div class="photo-grid" id="repairPhotoPreview"></div>
-        <div class="photo-note" id="repairPhotoCount">目前尚未選擇維修照片。</div><div class="photo-note">照片選填。拍照或從相簿選取都會累加、不覆蓋；儲存後依 MR 工單號歸檔。</div>
+        <div class="photo-note" id="repairPhotoCount">目前尚未選擇維修照片。</div><div class="photo-note">照片及影片可多選、分批累加；照片單張上限 15 MB，每次附件合計最多 16 個、300 MB；儲存後依 MR 工單號歸檔。</div>
         <div class="video-pilot" id="repairVideoPilot">
           <div class="video-actions">
             <label class="filebox video-picker" id="repairVideoRecordStart" for="repairVideoCapture">🎥 相機錄影
               <input id="repairVideoCapture" type="file" accept="video/*" capture="environment">
             </label>
-            <label class="filebox video-picker">🎞️ 從相簿選影片
-              <input id="repairVideoFile" type="file" accept="video/*,.mov,.mp4,.m4v,.3gp,.3gpp,.webm,.mkv">
+            <label class="filebox video-picker">🎞️ 從相簿選影片（可多選）
+              <input id="repairVideoFile" type="file" accept="video/*,.mov,.mp4,.m4v,.3gp,.3gpp,.webm,.mkv" multiple>
             </label>
           </div>
-          <div class="photo-note video-hint" role="status" aria-live="polite">iPhone 高畫質錄影優先 1080p／60 FPS；裝置不支援時維持 1080p 相容影格率。完成後確認解析度，也可從相簿選取原影片。上限 100 MB。</div>
+          <div class="photo-note video-hint" role="status" aria-live="polite">iPhone 高畫質錄影優先 1080p／60 FPS；裝置不支援時維持 1080p 相容影格率。可從相簿多選原影片，錄影會累加；每部上限 100 MB。</div>
           <div class="video-preview-wrap" id="repairVideoSelected" hidden>
             <div class="video-pilot-detail" id="repairVideoDetails" role="status"></div>
             <div id="repairVideoPreview"></div>
             <div class="video-preview-actions">
               <button type="button" class="smallbtn" id="repairVideoSave">⬇️ 下載影片</button>
-              <button type="button" class="smallbtn video-remove" id="repairVideoClear">✕ 移除影片</button>
+              <button type="button" class="smallbtn video-remove" id="repairVideoClear">✕ 移除目前影片</button>
             </div>
           </div>
         </div>
@@ -1958,7 +1958,7 @@ function openRepairOrder(o){
   el("repairKV").innerHTML='<div class="k">報修時間</div><div>'+esc(o.time)+'</div><div class="k">報修人</div><div>'+esc(o.person)+'</div><div class="k">是否停機</div><div>'+esc(o.stop)+'</div><div class="k">緊急程度</div><div>'+esc(o.level)+'</div><div class="k">異常描述</div><div>'+esc(o.issue)+'</div>';
   window.repairMediaV58?.open(o);
   el("repairContent").value=s.content;el("repairNote").value=s.note;
-  repairPhotoFiles=[];
+  releasePhotoPreviewV73_(el("repairPhotoPreview"));repairPhotoFiles=[];window.repairVideoTestBridge?.clear("repair");
   el("repairPhoto").value="";
   el("repairPhotoLibrary").value="";
   el("repairPhotoPreview").innerHTML="";
@@ -2366,6 +2366,7 @@ function repairDoneV53_(order,closed=false){
 el("saveRepairBtn").onclick=async()=>{
   const s=repairState.store;if(!s)return;
   const savedOrder=repairState.order;
+  const capacity=attachmentSubmitErrorV73_("repair");if(capacity){alert(capacity);return;}
   if(window.repairVideoTestBridge?.getFile("repair")&&!window.repairDrive?.enabled){alert("影片接收器尚未就緒，請保留附件稍後再儲存。");return;}
   s.type=el("repairTypeSelect").value;
   s.classification=el("repairClassSelect").value;
@@ -2575,37 +2576,43 @@ function revealVerifiedReportV58_(orderNo,hasMedia){
   setTimeout(leave,1000);
 }
 
-function renderAccumulatedPhotos_(files,previewId,countId,label){
-  const box=el(previewId),count=el(countId);
-  box.innerHTML="";
-  if(!files.length){
-    box.classList.remove("show");
-    if(count)count.textContent="目前尚未選擇"+label+"。";
-    return;
-  }
-  files.slice(0,9).forEach(f=>{
-    const img=document.createElement("img");
-    img.alt=label+"預覽";
-    img.src=URL.createObjectURL(f);
-    box.appendChild(img);
-  });
-  box.classList.add("show");
-  if(count)count.textContent="目前共 "+files.length+" 張"+label+"；可再按一次繼續拍。";
+function attachmentCapacityV73_(photos,videos,legacyLine=false){
+ if(photos.length+videos.length>16)return "本次照片及影片合計最多 16 個附件；接收器每日每筆工單仍有總量限制";
+ if(photos.some(f=>!f||!f.size||f.size>15*1048576))return "照片單張須大於 0 且不超過 15 MB";
+ if(videos.some(f=>!f||!f.size||f.size>100*1048576))return "影片每部須大於 0 且不超過 100 MB";
+ if([...photos,...videos].reduce((n,f)=>n+f.size,0)>300*1048576)return "本次附件總容量不得超過 300 MB";
+ if(legacyLine&&(photos.length>12||videos.length>1))return "目前 LINE 後端仍限制 12 張照片及 1 部影片；請減少附件後再送出";
+ return "";
 }
-
+function attachmentSubmitErrorV73_(prefix){
+ const photos=prefix==="report"?reportPhotoFiles:repairPhotoFiles;
+ const videos=window.repairVideoTestBridge?.getFiles?.(prefix)||[];
+ return attachmentCapacityV73_(photos,videos,prefix==="report"&&el("lineNotify").checked&&window.__mrTextMultiV73Ready!==true);
+}
+function releasePhotoPreviewV73_(box){box.querySelectorAll("img[data-preview-url]").forEach(img=>URL.revokeObjectURL(img.dataset.previewUrl));}
+function renderAccumulatedPhotos_(files,previewId,countId,label){
+ const box=el(previewId),count=el(countId);releasePhotoPreviewV73_(box);box.replaceChildren();
+ if(!files.length){box.classList.remove("show");if(count)count.textContent="目前尚未選擇"+label+"。";return;}
+ files.forEach((f,i)=>{
+  const item=document.createElement("div");item.style.cssText="min-width:0;position:relative";
+  const img=document.createElement("img");img.alt=label+" "+(i+1);img.loading="lazy";img.dataset.previewUrl=URL.createObjectURL(f);img.src=img.dataset.previewUrl;
+  const remove=document.createElement("button");remove.type="button";remove.className="smallbtn";remove.textContent="移除 "+(i+1);remove.style.cssText="width:100%;min-height:34px;padding:4px;font-size:13px";
+  remove.addEventListener("click",()=>{if((label==="報修照片"&&reportProcessing)||(label==="維修照片"&&repairState.order&&repairRelayPending_(repairState.order)))return;window.repairDraftV55?.cancel([f]);files.splice(i,1);renderAccumulatedPhotos_(files,previewId,countId,label);});
+  item.append(img,remove);box.appendChild(item);
+ });
+ box.classList.add("show");if(count)count.textContent="目前共 "+files.length+" 張"+label+"；可再選取或拍攝。";
+}
 function addPhotoSelection_(inputId,target,previewId,countId,label){
-  const input=el(inputId);
-  const added=[...(input?.files||[])];
-  if(!added.length)return target;
-  target.push(...added);
-  // V55: selected report media may enter bounded private draft storage before submit.
-  if(label==="報修照片"||label==="維修照片"){
-    try{window.repairFastIntakeV1?.warmHashes?.(added);void window.repairDrive?.prepareUpload?.();}catch(_){}
-  }
-  if((label==="報修照片"&&el("lineNotify").checked)||label==="維修照片")window.repairDraftV55?.prepare(added);
-  renderAccumulatedPhotos_(target,previewId,countId,label);
-  input.value="";
-  return target;
+ const input=el(inputId),added=[...(input?.files||[])];input.value="";
+ if(!added.length)return target;
+ const prefix=label==="報修照片"?"report":"repair";
+ if(prefix==="report"&&reportProcessing||prefix==="repair"&&repairState.order&&repairRelayPending_(repairState.order)){alert("附件正在處理，請勿變更選取");return target;}
+ const error=attachmentCapacityV73_([...target,...added],window.repairVideoTestBridge?.getFiles?.(prefix)||[]);
+ if(error){alert(error+"；原有附件已保留。");return target;}
+ target.push(...added);
+ try{window.repairFastIntakeV1?.warmHashes?.(added);void window.repairDrive?.prepareUpload?.();}catch(_){}
+ if((prefix==="report"&&el("lineNotify").checked)||prefix==="repair")window.repairDraftV55?.prepare(added);
+ renderAccumulatedPhotos_(target,previewId,countId,label);return target;
 }
 
 el("photo").addEventListener("change",()=>{
@@ -2930,7 +2937,7 @@ el("retryRepairRelayBtn").onclick=async()=>{
 };
 function clearRepairPhotoSelection_(){
   window.repairDraftV55?.cancel(repairPhotoFiles);
-  repairPhotoFiles=[];
+  releasePhotoPreviewV73_(el("repairPhotoPreview"));repairPhotoFiles=[];
   el("repairPhoto").value="";
   el("repairPhotoLibrary").value="";
   el("repairPhotoPreview").innerHTML="";
@@ -2971,6 +2978,7 @@ el("submitBtn").onclick=async()=>{
   if(reportProcessing||!(state.dept&&state.person&&state.machine&&stopLevelAllowedV48_(state.stop,state.level)&&issue))return;
 
   if(window.__mrRelayGateChecked!==true){alert("正在確認正式後端版本，請重新整理或稍後再送出。");return;}
+  const capacity=attachmentSubmitErrorV73_("report");if(capacity){alert(capacity);return;}
   const lineReady=el("lineNotify").checked;
   const reportPhotos=[...reportPhotoFiles];
   const selectedVideo=window.repairVideoTestBridge?.getFile("report");
@@ -3293,7 +3301,7 @@ function reset(){
   Object.keys(state).forEach(k=>state[k]="");
   el("lineNotify").checked=true;
   window.repairDraftV55?.cancel(reportPhotoFiles);
-  reportPhotoFiles=[];
+  releasePhotoPreviewV73_(el("photoPreview"));reportPhotoFiles=[];window.repairVideoTestBridge?.clear("report");
   el("issue").value="";el("machineSearch").value="";el("photo").value="";el("photoLibrary").value="";el("photoPreview").innerHTML="";el("photoPreview").classList.remove("show");el("photoCount").textContent="";updateIssueMode();
   document.querySelectorAll(".sel").forEach(x=>x.classList.remove("sel"));
   cards.forEach(id=>el(id).classList.add("hidden"));
@@ -3309,126 +3317,76 @@ update();
 (function(){
 "use strict";
 var qs=new URLSearchParams(location.search);
-if(qs.get("drive_upload")==="1")return;
+if(qs.get("drive_upload")==="1"){for(const prefix of ["report","repair"]){const input=document.getElementById(prefix+"VideoFile");if(input)input.multiple=false;}return;}
 var previewOnly=qs.get("video_test")==="1";
-var MAX_BYTES=(qs.get('video_test')==='1'?500:100)*1024*1024,items=Object.create(null);
+var MAX_BYTES=(previewOnly?500:100)*1024*1024,items=Object.create(null);
 function el(id){return document.getElementById(id);}
-function mb(n){return (n/(1024*1024)).toFixed(1)+" MB";}
-function accepted(file){return /\.(mov|mp4|m4v|3gp|webm|mkv)$/i.test(file.name||"")||/^video\//i.test(file.type||"");}
+function mb(n){return (n/1048576).toFixed(1)+" MB";}
+function accepted(file){return /\.(mov|mp4|m4v|3gp|3gpp|webm|mkv)$/i.test(file.name||"")||/^video\//i.test(file.type||"");}
+function locked(state){return !previewOnly&&(state.prefix==="report"?reportProcessing:!!(repairState.order&&repairRelayPending_(repairState.order)));}
+function dispose(entry){if(entry.video){entry.video.pause();entry.video.removeAttribute("src");entry.video.load();}URL.revokeObjectURL(entry.url);}
+function show(state){
+ const prefix=state.prefix,entries=state.entries,view=el(prefix+"VideoPreview"),detail=el(prefix+"VideoDetails");
+ for(const x of entries)if(x.video)x.video.pause();
+ view.replaceChildren();el(prefix+"VideoSelected").hidden=!entries.length;
+ if(!entries.length){detail.textContent="";return;}
+ const list=document.createElement("div");list.style.cssText="display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:6px;margin-bottom:8px";
+ entries.forEach((entry,i)=>{const btn=document.createElement("button");btn.type="button";btn.className="smallbtn";btn.textContent="影片 "+(i+1)+"｜"+mb(entry.file.size);btn.setAttribute("aria-pressed",String(i===state.active));if(i===state.active)btn.style.cssText="background:#18384c;color:white";btn.addEventListener("click",()=>{state.active=i;show(state);});list.appendChild(btn);});
+ view.appendChild(list);const entry=entries[state.active];
+ function info(){if(entries[state.active]!==entry)return;const video=entry.video,w=video?.videoWidth,h=video?.videoHeight,d=video?.duration;detail.textContent="已選取 "+entries.length+" 部影片｜目前第 "+(state.active+1)+" 部｜"+entry.file.name+"（"+mb(entry.file.size)+"）"+(w&&h?"｜"+w+" × "+h:"")+(Number.isFinite(d)&&d>0?"｜"+d.toFixed(1)+" 秒｜平均 "+(entry.file.size*8/d/1000000).toFixed(1)+" Mbps":"")+(w&&h&&(Math.min(w,h)<1080||Math.max(w,h)<1920)?"｜未達 1080p，可從相簿選原檔":"");}
+ if(!entry.video){const video=document.createElement("video");video.controls=true;video.playsInline=true;video.preload="metadata";if(entry.poster)video.poster=entry.poster;video.src=entry.url;entry.video=video;}
+ const video=entry.video;video.controls=true;video.playsInline=true;video.style.cssText="width:100%;max-height:420px;object-fit:contain;background:#132938;border-radius:8px";
+ video.onloadedmetadata=info;video.ondurationchange=info;info();view.appendChild(video);
+}
 function clearVideo(state){
-  if(state.file)window.repairDraftV55?.cancel([state.file]);
-  state.file=null;state.videoInfo="";
-  if(state.url){URL.revokeObjectURL(state.url);state.url=null;}
-  el(state.prefix+"VideoFile").value="";
-  el(state.prefix+"VideoCapture").value="";
-  el(state.prefix+"VideoPreview").replaceChildren();
-  el(state.prefix+"VideoSelected").hidden=true;
-  el(state.prefix+"VideoDetails").textContent="";
+ const files=state.entries.map(x=>x.file);if(files.length)window.repairDraftV55?.cancel(files);
+ state.entries.forEach(dispose);state.entries=[];state.active=0;
+ el(state.prefix+"VideoFile").value="";el(state.prefix+"VideoCapture").value="";show(state);
 }
-function videoQualityInfo_(file,w,h,d){
-  const known=Number.isFinite(w)&&Number.isFinite(h)&&w>0&&h>0;
-  const rate=Number.isFinite(d)&&d>0?file.size*8/d/1000000:null;
-  const details=(known?w+" × "+h:"解析度未取得")+(rate!==null?"｜"+d.toFixed(1)+" 秒｜平均 "+rate.toFixed(1)+" Mbps":"");
-  return details+(known&&(Math.min(w,h)<1080||Math.max(w,h)<1920)?"｜⚠️ 未達 1080p，畫質優先請用手機相機 App 錄製後選取原檔":"");
-}
-function select(state,file,poster,verified){
-  // Cancel or reject an invalid replacement without losing the previous video.
-  if(!file)return;
-  if(!accepted(file)){alert("無法辨識影片格式，請選擇 MP4、MOV、WEBM 等影片。");return;}
-  if(!file.size){alert("影片檔案是空白的，請重新錄製或選取。");return;}
-  if(file.size>MAX_BYTES){alert("影片超過 "+Math.floor(MAX_BYTES/1048576)+" MB，未載入；請縮短錄影或選擇較小的檔案。");return;}
-  clearVideo(state);
-  state.file=file;
-  // V55: prepare immutable report media before the formal MR is submitted.
-  // Preview/test mode never starts attachment preparation or a write.
-  if((state.prefix==="report"||state.prefix==="repair")&&!previewOnly){
-    try{window.repairFastIntakeV1?.warmHashes?.([file]);void window.repairDrive?.prepareUpload?.();}catch(_){}
-  }
-  if(!previewOnly&&((state.prefix==="report"&&el("lineNotify").checked)||state.prefix==="repair"))window.repairDraftV55?.prepare([file]);
-  el(state.prefix+"VideoSelected").hidden=false;
-  function renderInfo(){if(state.file!==file)return;el(state.prefix+"VideoDetails").textContent="已選取："+file.name+"（"+mb(file.size)+"）"+(state.videoInfo?"｜"+state.videoInfo:"")+(window.repairDrive?.enabled?"｜送出後自動上傳 Google Drive":(previewOnly?"｜測試預覽，不會上傳":"｜等待 Google Drive 接收器確認"));}
-  const reuse=!!(verified&&verified.file===file&&verified.video&&typeof verified.url==="string"&&verified.url.startsWith("blob:")&&verified.width>0&&verified.height>0);
-  state.url=reuse?verified.url:URL.createObjectURL(file);
-  var video=reuse?verified.video:document.createElement("video");
-  video.controls=true;video.playsInline=true;video.preload="metadata";if(typeof poster==='string'&&poster.startsWith('data:image/jpeg;base64,')&&poster.length<300000)video.poster=poster;
-  function refreshMetadata(){if(state.file!==file)return;state.videoInfo=videoQualityInfo_(file,video.videoWidth,video.videoHeight,video.duration);renderInfo();}
-  video.addEventListener("loadedmetadata",refreshMetadata);
-  video.addEventListener("durationchange",function(){if(video.videoWidth>0&&video.videoHeight>0)refreshMetadata();});
-  if(reuse){state.videoInfo=videoQualityInfo_(file,verified.width,verified.height,verified.duration);}else{video.src=state.url;}
-  renderInfo();
-  el(state.prefix+"VideoPreview").appendChild(video);
+function select(state,files,poster,verified){
+ if(!files.length)return false;
+ if(locked(state)){alert("附件正在處理，請勿變更選取");return false;}
+ if(files.some(f=>!accepted(f)||!f.size||f.size>MAX_BYTES)){alert("影片格式或容量不符，每部上限 "+Math.floor(MAX_BYTES/1048576)+" MB；原有影片已保留。");return false;}
+ if(!previewOnly){const photos=state.prefix==="report"?reportPhotoFiles:repairPhotoFiles;const err=attachmentCapacityV73_(photos,[...state.entries.map(x=>x.file),...files]);if(err){alert(err+"；原有影片已保留。");return false;}}
+ const added=[];
+ try{for(const file of files){const reuse=!!(verified&&verified.file===file&&verified.video&&typeof verified.url==="string"&&verified.url.startsWith("blob:")&&verified.width>0&&verified.height>0);added.push({file,url:reuse?verified.url:URL.createObjectURL(file),video:reuse?verified.video:null,poster:typeof poster==="string"&&poster.startsWith("data:image/jpeg;base64,")&&poster.length<300000?poster:""});}}
+ catch(e){added.forEach(dispose);alert("影片預覽建立失敗，原有影片已保留。");return false;}
+ state.entries.push(...added);state.active=state.entries.length-1;
+ if(!previewOnly){try{window.repairFastIntakeV1?.warmHashes?.(files);void window.repairDrive?.prepareUpload?.();}catch(_){}if(state.prefix==="repair"||el("lineNotify").checked)window.repairDraftV55?.prepare(files);}
+ show(state);return true;
 }
 ["report","repair"].forEach(function(prefix){
-  var state={prefix:prefix,file:null,url:null,videoInfo:""};
-  items[prefix]=state;
-  el(prefix+"VideoPilot").hidden=false;
-  ["VideoFile","VideoCapture"].forEach(function(suffix){
-    var input=el(prefix+suffix);
-    input.addEventListener("change",function(){var file=input.files&&input.files[0];input.value="";select(state,file);});
-  });
-  el(prefix+"VideoSave").addEventListener("click",function(){
-    if(!state.file||!state.url){alert("請先錄製或選取影片。");return;}
-    const link=document.createElement("a");
-    link.href=state.url;
-    link.download=state.file.name;
-    document.body.appendChild(link);
-    link.click();link.remove();
-  });
-  el(prefix+"VideoClear").addEventListener("click",function(){clearVideo(state);});
+ const state={prefix,entries:[],active:0};items[prefix]=state;el(prefix+"VideoPilot").hidden=false;
+ ["VideoFile","VideoCapture"].forEach(function(suffix){const input=el(prefix+suffix);input.addEventListener("change",()=>{const files=[...(input.files||[])];input.value="";select(state,files);});});
+ el(prefix+"VideoSave").addEventListener("click",()=>{const x=state.entries[state.active];if(!x)return;const link=document.createElement("a");link.href=x.url;link.download=x.file.name;document.body.appendChild(link);link.click();link.remove();});
+ el(prefix+"VideoClear").addEventListener("click",()=>{if(locked(state))return;const x=state.entries[state.active];if(!x)return;window.repairDraftV55?.cancel([x.file]);dispose(x);state.entries.splice(state.active,1);state.active=Math.max(0,Math.min(state.active,state.entries.length-1));show(state);});
 });
 window.repairVideoTestBridge={
-  // Internal same-page attachment hook; never posts an order or sends LINE.
-  acceptCameraFile:function(prefix,file,poster,verified){
-    if(!items[prefix]||!file||!accepted(file)||!file.size||file.size>MAX_BYTES)return false;
-    select(items[prefix],file,poster,verified);
-    return items[prefix].file===file;
-  },
-  getFile:function(prefix){return items[prefix]&&items[prefix].file||null;},
-  clear:function(prefix){if(items[prefix])clearVideo(items[prefix]);},
-  showUnavailable:function(){
-    ["report","repair"].forEach(function(prefix){
-      var pilot=el(prefix+"VideoPilot");
-      if(!pilot)return;
-      pilot.hidden=false;
-      var hint=pilot.querySelector(".video-hint");
-      if(hint)hint.textContent="⚠️ Google Drive 附件接收器目前無法確認連線。請檢查網路；帶影片或照片的工單必須確認上傳，勿重複送單。";
-    });
-  },
-  showAuthorized:function(){
-    ["report","repair"].forEach(function(prefix){
-      var pilot=el(prefix+"VideoPilot");
-      if(!pilot)return;
-      pilot.hidden=false;
-      var hint=pilot.querySelector(".video-hint");
-      if(hint)hint.textContent="iPhone 高畫質錄影優先 1080p／60 FPS；裝置不支援時維持 1080p 相容影格率。完成後確認解析度，也可從相簿選取原影片。上限 100 MB。";
-      var selected=items[prefix];
-      if(selected&&selected.file)
-        el(prefix+"VideoDetails").textContent="已選取："+selected.file.name+
-          "（"+mb(selected.file.size)+"）"+(selected.videoInfo?"｜"+selected.videoInfo:"")+"｜送出後自動上傳 Google Drive";
-    });
-  }
+ acceptCameraFile(prefix,file,poster,verified){return !!items[prefix]&&!!file&&select(items[prefix],[file],poster,verified);},
+ getFile(prefix){const a=items[prefix]?.entries;return a?.[a.length-1]?.file||null;},
+ getFiles(prefix){return (items[prefix]?.entries||[]).map(x=>x.file);},
+ clear(prefix){if(items[prefix])clearVideo(items[prefix]);},
+ showUnavailable(){for(const prefix of ["report","repair"]){const pilot=el(prefix+"VideoPilot");if(!pilot)continue;pilot.hidden=false;const hint=pilot.querySelector(".video-hint");if(hint)hint.textContent="附件接收器尚未確認連線；請保留選取的附件，勿重複送單。";}},
+ showAuthorized(){for(const prefix of ["report","repair"]){const pilot=el(prefix+"VideoPilot");if(!pilot)continue;pilot.hidden=false;const hint=pilot.querySelector(".video-hint");if(hint)hint.textContent="可多選影片及分批錄影。每部上限 100 MB；照片及影片每次合計 16 個、300 MB。";}}
 };
 document.addEventListener("click",function(ev){
   var target=ev.target&&ev.target.closest&&ev.target.closest("#submitBtn,#saveRepairBtn,#completeRepairBtn");
   if(!target || qs.get("drive_direct_test")==="1" || window.repairDrive?.enabled || !previewOnly)return;
   var state=items[target.id==="submitBtn"?"report":"repair"];
-  if(!state||!state.file)return;
+  if(!state||!state.entries.length)return;
   var proceed=confirm("影片仍在測試階段，不會上傳或備份。\n按「確定」只送出原本的報修文字及照片；按「取消」返回保留影片預覽。");
   if(proceed){clearVideo(state);return;}
   ev.preventDefault();ev.stopPropagation();ev.stopImmediatePropagation();
 },true);
-["resetBtn","successHomeBtn","againBtn"].forEach(function(id){
-  var button=el(id);
-  if(button)button.addEventListener("click",function(){clearVideo(items.report);});
-});
+// Reset clears selection only after the existing receipt flow permits leaving.
 })();
 </script>
 <script src="./repair-media-view-v58.js?v=20261207-v66-early-poster" defer></script>
 <script src="./repair-deeplink-v58.js?v=20261206-v58-compat" defer></script>
-<script src="./v10_version_gate.js?v=20261209-v70-production-downtime" defer></script>
-<script src="./repair-drive-bridge.js?v=20261111-v4-isolated" defer></script>
+<script src="./v10_version_gate.js?v=20261211-v73-multiple-attachments" defer></script>
+<script src="./repair-drive-bridge.js?v=20261211-v73-multiple-attachments" defer></script>
 <script src="./repair-fast-intake-client.js?v=20261206-v56" defer></script>
-<script src="./repair-direct-upload.js?v=20261208-v69-text-archive" defer></script>
+<script src="./repair-direct-upload.js?v=20261211-v73-multiple-attachments" defer></script>
 <script src="./maintenance-ppt.js?v=20261208-rank-r4" defer></script>
 <script src="./repair-time-v58.js?v=20261209-v70-production-downtime" defer></script>
 <script src="./maintenance-report.js?v=20261210-v72-time-visibility" defer></script>

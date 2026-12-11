@@ -536,6 +536,7 @@ V10 工時同步前端；手動計時需經正式 GS manual-v1 能力確認。
     const s=repairState.store;if(!canClose_(s))return;
     if(relayEnabled_()&&repairRelayPending_(repairState.order)){byId("retryRepairRelayBtn").hidden=false;timerFeedback_("warn","請先重試前一筆維修附件歸檔，再結案。");return;}
     if(!validateRepairFields_())return;
+    const capacity=typeof attachmentSubmitErrorV73_==="function"?attachmentSubmitErrorV73_("repair"):"";if(capacity){timerFeedback_("warn",capacity);return;}
     if(window.repairVideoTestBridge?.getFile("repair")&&!window.repairDrive?.enabled){timerFeedback_("warn","影片接收器尚未就緒，請保留附件稍後再結案。");return;}
     if(timerLocked_()||!await timerConfirm_("維修完成・結案",(s.status==="外修"?"請確認外修設備已驗收正常。":"請確認設備已修復，可正常運轉。")+" 系統將儲存尚未登錄的工時、停止計時並正式結案。","確認結案"))return;
     savingRepair_=true;syncCompleteButton_();

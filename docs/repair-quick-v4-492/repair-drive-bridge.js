@@ -371,7 +371,7 @@
   ['resetBtn','successHomeBtn','againBtn'].forEach(id=>{
     const b=$(id);if(b)b.addEventListener('click',()=>clearVideo('report'));
   });
-  window.repairDrive={enabled:true,preflight,uploadFiles,clearVideo,videoFiles(prefix){return files[prefix]?[files[prefix]]:[];}};
+  window.repairDrive={enabled:true,preflight,uploadFiles,clearVideo,videoFiles(prefix){const bridge=window.repairVideoTestBridge;return bridge?.getFiles?bridge.getFiles(prefix):files[prefix]?[files[prefix]]:[];}};
   addConnectionBar('report');
   addConnectionBar('repair');
   if (TEST_MODE) {

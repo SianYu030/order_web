@@ -14,9 +14,9 @@
   monthlyBtn.disabled=true;
   const oldTitle=repairBtn.getAttribute("title")||"";
   const oldButtonLabel=repairBtn.textContent;
-  const scriptVersion="20261209-v70-production-downtime";
+  const scriptVersion="20261211-v73-multiple-attachments";
   window.__mrRelayV2Ready=false;
-  window.__mrTextV58Ready=false;
+  window.__mrTextV58Ready=false;window.__mrTextMultiV73Ready=false;
   window.__mrTimeV58Ready=false;
   window.__mrMediaV58Ready=false;
   window.__mrRelayGateChecked=false;
@@ -73,10 +73,11 @@
           throw new Error("V10 計時或機修管理員模組未正確載入");
         window.__mrRelayV2Ready=ping.lineRelayV2===true;
         window.__mrTextV58Ready=window.__mrRelayV2Ready&&ping.lineTextV58===true;
+        window.__mrTextMultiV73Ready=window.__mrTextV58Ready&&ping.textMultiV73===true;
         window.__mrTimeV58Ready=ping.timeV58===true;
         window.__mrMediaV58Ready=ping.mediaV58===true;
         const hintLine=document.getElementById("lineNotifyStatus");
-        if(hintLine&&window.__mrRelayV2Ready)hintLine.textContent=window.__mrTextV58Ready?"LINE 只發送文字及工單連結；原始照片與影片另行保存。":"勾選時，文字、照片及影片全部確認後，整批排入 LINE 通知。";
+        if(hintLine&&window.__mrRelayV2Ready)hintLine.textContent=window.__mrTextV58Ready?"LINE 只發送文字、附件數量及工單連結；原始附件另行保存。"+(window.__mrTextMultiV73Ready?"":" 目前通知後端仍限制 12 張照片及 1 部影片。")+"":"勾選時，文字、照片及影片全部確認後，整批排入 LINE 通知。";
         const title=document.querySelector("#repairLoginModal h2");
         if(title) title.textContent="機修管理員登入";
         const hint=document.querySelector("#repairLoginModal .login-demo");

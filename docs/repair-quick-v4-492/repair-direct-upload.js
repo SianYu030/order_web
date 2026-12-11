@@ -848,7 +848,7 @@
     const box=$(prefix+'VideoPreview');
     if(box)box.replaceChildren();
   }
-  function videoFiles(prefix){const bridge=window.repairVideoTestBridge;return bridge&&bridge.getFile(prefix)?[bridge.getFile(prefix)]:(files[prefix]?[files[prefix]]:[])}
+  function videoFiles(prefix){const bridge=window.repairVideoTestBridge;return bridge?.getFiles?bridge.getFiles(prefix):bridge&&bridge.getFile(prefix)?[bridge.getFile(prefix)]:(files[prefix]?[files[prefix]]:[])}
   for(const prefix of ['report','repair']){
     if(window.repairVideoTestBridge)continue;
     const pilot=$(prefix+'VideoPilot'),input=$(prefix+'VideoFile');
