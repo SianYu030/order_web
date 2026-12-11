@@ -966,6 +966,7 @@ html:has(.video-record-controls:not([hidden])),body:has(.video-record-controls:n
           <button class="backbtn" id="repairBack">← 工單列表</button>
         </div>
         <div class="kv" id="repairKV"></div>
+        <div id="repairEditV78Wrap" hidden style="margin:12px 0"><button id="repairEditV78Btn" type="button" style="width:100%;min-height:46px;border-radius:10px;background:#153d58;color:white;border:0;font-size:16px;font-weight:700">修改工單</button></div>
         <div id="repairDetailDeleteWrap" hidden><button type="button" id="repairDetailDelete">刪除工單</button></div>
         <section hidden id="repairReportMediaV58" style="border:1px solid #b7cfe0;background:#f3f8fc;border-radius:12px;padding:12px;margin:14px 0"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><strong style="color:#1e4c70">📎 報修與維修照片及影片</strong><button type="button" class="backbtn" id="repairReportMediaRefreshV58">↻ 更新</button></div><p id="repairReportMediaStatusV58" style="font-size:13px;color:#546b80"></p><div id="repairReportMediaGridV58"></div><div id="repairReportMediaViewerV58"></div></section>
 
@@ -1981,6 +1982,7 @@ function openRepairOrder(o){
   el("repairListCard").classList.add("hidden");el("repairDetailCard").classList.remove("hidden");
   el("repairNo").textContent=o.no;el("repairMeta").textContent=o.dept+"｜"+o.machine;
   el("repairKV").innerHTML='<div class="k">報修時間</div><div>'+esc(o.time)+'</div><div class="k">報修人</div><div>'+esc(o.person)+'</div><div class="k">是否停機</div><div>'+esc(o.stop)+'</div><div class="k">緊急程度</div><div>'+esc(o.level)+'</div><div class="k">異常描述</div><div>'+esc(o.issue)+'</div>';
+  window.repairEditV78?.onOpen(o);
   window.repairMediaV58?.open(o);
   el("repairContent").value=s.content;el("repairNote").value=s.note;
   releasePhotoPreviewV73_(el("repairPhotoPreview"));repairPhotoFiles=[];window.repairVideoTestBridge?.clear("repair");
@@ -3408,7 +3410,7 @@ document.addEventListener("click",function(ev){
 </script>
 <script src="./repair-media-view-v58.js?v=20261207-v66-early-poster" defer></script>
 <script src="./repair-deeplink-v58.js?v=20261206-v58-compat" defer></script>
-<script src="./v10_version_gate.js?v=20261211-v73-multiple-attachments" defer></script>
+<script src="./v10_version_gate.js?v=20261211-v78-edit" defer></script>
 <script src="./repair-drive-bridge.js?v=20261211-v73-multiple-attachments" defer></script>
 <script src="./repair-fast-intake-client.js?v=20261206-v56" defer></script>
 <script src="./repair-direct-upload.js?v=20261211-v73-multiple-attachments" defer></script>
@@ -3417,6 +3419,7 @@ document.addEventListener("click",function(ev){
 <script src="./maintenance-report.js?v=20261211-v77-full-details" defer></script>
 <script src="./camera-bridge-formal.js?v=20261129-portrait-v5" defer></script>
 <script src="./repair-master-v1.js?v=20261130-v6" defer></script>
+<script src="./repair-edit-v78.js?v=20261211-v78-edit" defer></script>
 
 
 </body>

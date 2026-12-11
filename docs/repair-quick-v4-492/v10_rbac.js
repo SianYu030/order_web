@@ -16,6 +16,7 @@
    return auth;
  }
  window.v10AuthToken_=()=>authorized().sessionToken;
+ window.v78CanEditRepair_=()=>{try{return ["admin","repair_manager"].includes(authorized().role)}catch(_){return false}};
  async function post(body){
    await fetch(SYNC_API_URL,{method:"POST",mode:"no-cors",
       headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(body)});

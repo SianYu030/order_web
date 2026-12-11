@@ -14,7 +14,8 @@
   monthlyBtn.disabled=true;
   const oldTitle=repairBtn.getAttribute("title")||"";
   const oldButtonLabel=repairBtn.textContent;
-  const scriptVersion="20261211-v73-multiple-attachments";
+  const scriptVersion="20261211-v78-edit";
+  window.__mrEditV78Ready=false;
   window.__mrRelayV2Ready=false;
   window.__mrTextV58Ready=false;window.__mrTextMultiV73Ready=false;
   window.__mrTimeV58Ready=false;
@@ -71,6 +72,7 @@
         await appendScript("./v10_rbac.js");
         if(!window.__v10RepairTimerReady || !window.__v10RepairAuthReady || typeof v10AuthToken_!=="function")
           throw new Error("V10 計時或機修管理員模組未正確載入");
+        window.__mrEditV78Ready=ping.editRepairV78===true;
         window.__mrRelayV2Ready=ping.lineRelayV2===true;
         window.__mrTextV58Ready=window.__mrRelayV2Ready&&ping.lineTextV58===true;
         window.__mrTextMultiV73Ready=window.__mrTextV58Ready&&ping.textMultiV73===true;
