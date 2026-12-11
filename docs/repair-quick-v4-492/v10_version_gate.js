@@ -16,7 +16,7 @@
   const oldButtonLabel=repairBtn.textContent;
   const scriptVersion="20261211-v73-multiple-attachments";
   window.__mrRelayV2Ready=false;
-  window.__mrTextV58Ready=false;window.__mrTextMultiV73Ready=false;
+  window.__mrTextV58Ready=false;window.__mrTextMultiV73Ready=false;window.__mrTextArchiveMaxFilesV75=0;
   window.__mrTimeV58Ready=false;
   window.__mrMediaV58Ready=false;
   window.__mrRelayGateChecked=false;
@@ -74,6 +74,7 @@
         window.__mrRelayV2Ready=ping.lineRelayV2===true;
         window.__mrTextV58Ready=window.__mrRelayV2Ready&&ping.lineTextV58===true;
         window.__mrTextMultiV73Ready=window.__mrTextV58Ready&&ping.textMultiV73===true;
+        window.__mrTextArchiveMaxFilesV75=window.__mrTextMultiV73Ready&&ping.textArchiveMaxFilesV75===24?24:0;
         window.__mrTimeV58Ready=ping.timeV58===true;
         window.__mrMediaV58Ready=ping.mediaV58===true;
         const hintLine=document.getElementById("lineNotifyStatus");
