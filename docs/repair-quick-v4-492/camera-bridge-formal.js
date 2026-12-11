@@ -7,7 +7,8 @@
 const w=window,d=document,hook=w.repairVideoTestBridge;
 const ios=/iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
 if(!ios||!hook)return;
-const MAX=100*1024*1024,LIMIT=90*1024*1024;
+const maxBytesV75_=()=> (window.__mrAttachmentCapsV75===true?150:100)*1048576;
+const recordingLimitV75_=()=>maxBytesV75_()-10*1048576;
 let active=null;
 const get=id=>d.getElementById(id);
 function context(kind){
@@ -218,9 +219,9 @@ async function finish(s){
  try{
   const type=(s.recorder.mimeType||s.chunks[0]?.type||s.mime||"").split(";")[0];
   if(!["video/mp4","video/webm"].includes(type))throw Error("影片格式無法確認");
-  if(!s.bytes||s.bytes>MAX)throw Error("影片空白或超過 100 MB");
+  if(!s.bytes||s.bytes>maxBytesV75_())throw Error("影片空白或超過 "+Math.floor(maxBytesV75_()/1048576)+" MB");
   const file=new File(s.chunks,"MR_video_"+Date.now()+(type==="video/mp4"?".mp4":".webm"),{type});
-  if(!file.size||file.size>MAX)throw Error("影片空白或超過 100 MB");
+  if(!file.size||file.size>maxBytesV75_())throw Error("影片空白或超過 "+Math.floor(maxBytesV75_()/1048576)+" MB");
   s.chunks=[];release(s);s.button.disabled=true;
   verified=await readMetadata(file,"");
   if(!same(s)){close(s);return}
@@ -258,7 +259,7 @@ async function start(s){
   // Preserve the working direct stream/video binding. Creating a recorder
   // does not start recording; only the shutter click calls recorder.start().
   s.camera.srcObject=stream;try{Promise.resolve(s.camera.play()).catch(()=>{})}catch(_){}
-  recorder.ondataavailable=e=>{if(active!==s||s.recorder!==recorder||!e.data?.size)return;s.chunks.push(e.data);s.bytes+=e.data.size;if(s.bytes>=LIMIT)requestStop(s)};
+  recorder.ondataavailable=e=>{if(active!==s||s.recorder!==recorder||!e.data?.size)return;s.chunks.push(e.data);s.bytes+=e.data.size;if(s.bytes>=recordingLimitV75_())requestStop(s)};
   recorder.onstop=()=>{if(active===s&&s.recorder===recorder)void finish(s)};
   recorder.onerror=()=>close(s,"錄影中斷，原影片仍保留。");
   stream.getTracks().forEach(t=>t.addEventListener("ended",()=>{if(active===s&&s.phase!=="saving")close(s,"相機或麥克風中斷，原影片仍保留。")}));
