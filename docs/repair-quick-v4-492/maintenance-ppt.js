@@ -209,8 +209,11 @@ async function open(m,authorized,format="pptx"){
   if(format==="png"){download(image,m.fileName+"_總覽_16x9.png");return}
   const images=[new Uint8Array(await image.arrayBuffer())];check();
   canvas.width=1;canvas.height=1;
-  for(const section of m.sections){
+  const detailSections=[...m.sections].sort((a,b)=>Number(b.shortTitle==="本月設備維修工單完整明細")-Number(a.shortTitle==="本月設備維修工單完整明細"));
+  for(const section of detailSections){
    if(!section.rows.length)continue;
+   // The complete monthly table already includes all completed orders.
+   if(section===m.sections[0]&&detailSections.some(x=>x.shortTitle==="本月設備維修工單完整明細"&&x.rows.length>=section.rows.length))continue;
    let frame=makeCanvas();canvas=frame.canvas;
    const pages=planDetails(frame.c,section);canvas.width=1;canvas.height=1;
    for(const [i,rows] of pages.entries()){
