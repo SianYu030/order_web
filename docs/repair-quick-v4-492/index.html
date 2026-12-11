@@ -779,6 +779,31 @@ html:has(.video-record-controls:not([hidden])),body:has(.video-record-controls:n
  left:calc(16px + env(safe-area-inset-left,0px));bottom:calc(37px + env(safe-area-inset-bottom,0px));width:auto!important;min-width:48px;max-width:calc(50% - 60px);padding:8px 10px!important;border:0!important;background:transparent!important;color:#fff!important;text-shadow:0 1px 5px #000;border-radius:8px!important;font-size:16px
 }
 
+
+/* V74 attachment controls: restrained blue/white, shared by report and repair. */
+.photo-actions .attachment-action,.video-actions .attachment-action{
+ box-sizing:border-box;display:flex;align-items:center;justify-content:center;
+ min-width:0;min-height:58px;padding:10px 8px;margin:0;
+ border:1.5px solid #b9cddd;border-radius:12px;
+ color:#21465f;font-weight:750;font-size:15px;line-height:1.35;
+ text-align:center;background:#fff;box-shadow:none;cursor:pointer;
+ transition:background-color .12s,border-color .12s;
+}
+.photo-actions .attachment-capture,.video-actions .attachment-capture{
+ background:#e5eff7;border-color:#a9c1d3;color:#173b56;
+}
+.photo-actions .attachment-library,.video-actions .attachment-library{
+ background:#f8fbfd;border-color:#b9cddd;
+}
+@media(hover:hover){
+ .photo-actions .attachment-action:hover,.video-actions .attachment-action:hover{background:#dcebf6;border-color:#7e9fb8}
+}
+.photo-actions .attachment-action:active,.video-actions .attachment-action:active{background:#cfe2f0;border-color:#688fab}
+.attachment-action:focus-within{outline:2px solid #386f9e;outline-offset:2px}
+@media(max-width:390px){
+ .photo-actions .attachment-action,.video-actions .attachment-action{min-height:58px;padding:9px 5px;font-size:14px}
+}
+
 </style>
 </head>
 <body>
@@ -864,20 +889,20 @@ html:has(.video-record-controls:not([hidden])),body:has(.video-record-controls:n
         <button class="smallbtn" id="clearIssue" type="button">清除描述</button>
       </div>
       <div class="photo-actions">
-        <label class="filebox">📷 拍照
+        <label class="filebox attachment-action attachment-capture">📷 拍照
           <input id="photo" type="file" accept="image/*" capture="environment">
         </label>
-        <label class="filebox">🖼️ 從相簿選照片（可多選）
+        <label class="filebox attachment-action attachment-library">🖼️ 從相簿選照片（可多選）
           <input id="photoLibrary" type="file" accept="image/*" multiple>
         </label>
       </div>
       <div class="photo-grid" id="photoPreview"></div><div class="photo-note" id="photoCount"></div><div class="photo-note">照片及影片可多選、分批累加；照片單張上限 15 MB，每次附件合計最多 16 個、300 MB；送出後依 MR 工單號歸檔。</div>
         <div class="video-pilot" id="reportVideoPilot">
           <div class="video-actions">
-            <label class="filebox video-picker" id="reportVideoRecordStart" for="reportVideoCapture">🎥 相機錄影
+            <label class="filebox video-picker attachment-action attachment-capture" id="reportVideoRecordStart" for="reportVideoCapture">🎥 相機錄影
               <input id="reportVideoCapture" type="file" accept="video/*" capture="environment">
             </label>
-            <label class="filebox video-picker">🎞️ 從相簿選影片（可多選）
+            <label class="filebox video-picker attachment-action attachment-library">🎞️ 從相簿選影片（可多選）
               <input id="reportVideoFile" type="file" accept="video/*,.mov,.mp4,.m4v,.3gp,.3gpp,.webm,.mkv" multiple>
             </label>
           </div>
@@ -1156,10 +1181,10 @@ html:has(.video-record-controls:not([hidden])),body:has(.video-record-controls:n
 
         <div class="section-title">維修照片</div>
         <div class="photo-actions">
-          <label class="filebox">📷 拍照
+          <label class="filebox attachment-action attachment-capture">📷 拍照
             <input id="repairPhoto" type="file" accept="image/*" capture="environment">
           </label>
-          <label class="filebox">🖼️ 從相簿選照片（可多選）
+          <label class="filebox attachment-action attachment-library">🖼️ 從相簿選照片（可多選）
             <input id="repairPhotoLibrary" type="file" accept="image/*" multiple>
           </label>
         </div>
@@ -1167,10 +1192,10 @@ html:has(.video-record-controls:not([hidden])),body:has(.video-record-controls:n
         <div class="photo-note" id="repairPhotoCount">目前尚未選擇維修照片。</div><div class="photo-note">照片及影片可多選、分批累加；照片單張上限 15 MB，每次附件合計最多 16 個、300 MB；儲存後依 MR 工單號歸檔。</div>
         <div class="video-pilot" id="repairVideoPilot">
           <div class="video-actions">
-            <label class="filebox video-picker" id="repairVideoRecordStart" for="repairVideoCapture">🎥 相機錄影
+            <label class="filebox video-picker attachment-action attachment-capture" id="repairVideoRecordStart" for="repairVideoCapture">🎥 相機錄影
               <input id="repairVideoCapture" type="file" accept="video/*" capture="environment">
             </label>
-            <label class="filebox video-picker">🎞️ 從相簿選影片（可多選）
+            <label class="filebox video-picker attachment-action attachment-library">🎞️ 從相簿選影片（可多選）
               <input id="repairVideoFile" type="file" accept="video/*,.mov,.mp4,.m4v,.3gp,.3gpp,.webm,.mkv" multiple>
             </label>
           </div>
