@@ -267,3 +267,64 @@ body.monthly-open .app{max-width:1600px}
  #monthlyMode .mr-view-switch,#monthlyMode .mr-order-tabs{display:none!important}
  #monthlyMode #monthlyReportRoot{min-width:0!important;max-width:none!important}
 }
+
+/* V76: approved monthly report typography. No repair form or data changes. */
+#monthlyMode{font-size:15px;line-height:1.55}
+#monthlyMode .mr-title h2{font-size:28px;line-height:1.3}
+#monthlyMode .mr-title p,#monthlyMode .mr-last,#monthlyMode .mr-notice{font-size:14px;line-height:1.55}
+#monthlyMode .mr-control label,#monthlyMode .mr-month input,#monthlyMode .mr-dept button,#monthlyMode .mr-reload,#monthlyMode .mr-machine-control select,#monthlyMode .mr-view-switch button,#monthlyMode .mr-order-tabs button,#monthlyMode .mr-listhead button,#monthlyMode .mr-pager button{font-size:16px;line-height:1.4;min-height:44px}
+#monthlyMode .mr-control label{min-height:0}
+#monthlyMode .mr-kpi{padding:16px 10px;min-height:116px;gap:5px}
+#monthlyMode .mr-kpi span{font-size:18px;line-height:1.4;word-break:normal;overflow-wrap:anywhere}
+#monthlyMode .mr-kpi strong{font-size:42px;line-height:1.3;white-space:normal;overflow-wrap:anywhere}
+#monthlyMode .mr-kpi small{font-size:14px;line-height:1.55;overflow-wrap:anywhere}
+#monthlyMode .mr-kpi strong small{font-size:18px;color:inherit;white-space:nowrap}
+#monthlyMode .mr-panel h3,#monthlyMode .mr-list h3{font-size:22px;line-height:1.4;margin-bottom:12px;overflow-wrap:anywhere}
+#monthlyMode .mr-listhead h3{margin-bottom:0}
+#monthlyMode .mr-panel h3 .mr-svg-icon{width:20px;height:20px}
+#monthlyMode .mr-pair{font-size:15px;line-height:1.55;padding:9px 2px}
+#monthlyMode .mr-pair>b{min-width:0;overflow-wrap:anywhere}
+#monthlyMode .mr-legend,#monthlyMode .mr-chart-labels{font-size:14px;line-height:1.55}
+#monthlyMode .mr-chart text{font-size:16px;font-weight:800}
+#monthlyMode .mr-chart{height:auto;aspect-ratio:320/118;min-height:126px}
+#monthlyMode .mr-donut-inner{font-size:22px}
+#monthlyMode .mr-muted,#monthlyMode .mr-data-note,#monthlyMode .mr-empty,#monthlyMode .mr-pager,#monthlyMode .mr-row-sub,#monthlyMode .mr-history-table td small{font-size:14px;line-height:1.6}
+#monthlyMode .mr-time-panel summary,#monthlyMode .mr-panel summary{font-size:15px;line-height:1.55}
+#monthlyMode table{font-size:15px;line-height:1.6}
+#monthlyMode th{font-size:16px;line-height:1.45}
+#monthlyMode td{font-size:15px;line-height:1.6}
+#monthlyMode th,#monthlyMode td{padding:12px 8px}
+#monthlyMode .mr-flag{font-size:14px;line-height:1.45}
+#monthlyMode .mr-time-order-table{min-width:1280px}
+#monthlyMode .mr-time-order-table th{font-size:16px;padding:12px 8px}
+#monthlyMode .mr-time-order-table td{font-size:15px;padding:12px 8px;line-height:1.6}
+#monthlyMode .mr-time-order-table th:nth-child(1){width:12%}
+#monthlyMode .mr-time-order-table th:nth-child(2){width:5%}
+#monthlyMode .mr-time-order-table th:nth-child(3){width:12%}
+#monthlyMode .mr-time-order-table th:nth-child(4){width:8%}
+#monthlyMode .mr-time-order-table th:nth-child(5){width:20%}
+#monthlyMode .mr-time-order-table th:nth-child(6),#monthlyMode .mr-time-order-table th:nth-child(7){width:8%}
+#monthlyMode .mr-secondary-kpis .mr-kpi strong{font-size:34px}
+#monthlyMode .mr-secondary-kpis .mr-kpi span{font-size:16px}
+@container (max-width:1100px){
+ #monthlyMode .mr-kpi strong{font-size:36px}
+ #monthlyMode .mr-secondary-kpis .mr-kpi strong{font-size:32px}
+}
+@container (max-width:700px){
+ #monthlyMode .mr-title h2{font-size:26px}
+ #monthlyMode .mr-kpi{padding:13px 8px;min-height:104px}
+ #monthlyMode .mr-kpi span{font-size:16px}
+ #monthlyMode .mr-kpi strong,#monthlyMode .mr-secondary-kpis .mr-kpi strong{font-size:28px}
+ #monthlyMode .mr-kpi strong small{font-size:16px}
+ #monthlyMode .mr-panel h3,#monthlyMode .mr-list h3{font-size:20px}
+ #monthlyMode .mr-responsive-table td{font-size:15px;line-height:1.6;padding:9px 5px}
+ #monthlyMode .mr-responsive-table td:before{font-size:14px;line-height:1.5}
+ #monthlyMode .mr-responsive-table .mr-row-sub{font-size:14px}
+ /* Non-card tables (history, special jobs and time details) scroll locally. */
+ #monthlyMode .mr-tablescroll{overflow-x:auto;max-width:100%}
+}
+@container (max-width:350px){
+ #monthlyMode .mr-kpi strong,#monthlyMode .mr-secondary-kpis .mr-kpi strong{font-size:25px}
+ #monthlyMode .mr-kpi span{font-size:15px}
+ #monthlyMode .mr-kpi small{font-size:14px}
+}
