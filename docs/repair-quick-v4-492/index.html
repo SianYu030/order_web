@@ -972,7 +972,7 @@ html:has(.video-record-controls:not([hidden])),body:has(.video-record-controls:n
 
         <div class="section-title" id="repairTechTitle">機修處理人</div>
         <div class="repair-tech-box" id="repairTechnician">—</div>
-        <div class="select-note">登入後自動帶入機修帳號，不需要重複選擇。</div>
+        <div class="select-note">顯示此工單實際已登錄的機修處理人，僅查看或修改報修資料不會改變此欄位。</div>
 
         <div class="section-title">維修時間</div>
         <div class="time-grid">
@@ -1422,6 +1422,11 @@ async function loadLiveOrders(renderList=true){
     trackCount:o.trackCount||0,deletable:!!o.deletable,photoEpoch:o.photoEpoch||"",mediaLayout:o.mediaLayout===2?2:1,_live:true
   }));
   saveLiveOrdersCache_();
+  if(!el("repairDetailCard").classList.contains("hidden")&&repairState.order){
+    const opened=repairState.order;
+    const fresh=LIVE_ORDERS.find(o=>o.no===opened.no&&String(o.photoEpoch||"")===String(opened.photoEpoch||"")&&o.time===opened.time);
+    if(fresh){opened.technician=fresh.technician;renderRepairTechnician_(fresh);}
+  }
   if(renderList)renderRepairOrders();
 }
 
@@ -1517,7 +1522,7 @@ function storeFor(o){
 
     s.type=o.type||s.type||"";
     s.classification=o.classification||s.classification||"";
-    s.technician=o.technician||s.technician||"";
+    s.technician=o.technician||"";
     s.content=o.content||s.content||"";
     s.note=o.note||s.note||"";
     s.status=o.status||s.status||"待處理";
@@ -1973,6 +1978,10 @@ el("repairListPrev").onclick=()=>{repairListView.page--;renderRepairOrders()};
 el("repairListNext").onclick=()=>{repairListView.page++;renderRepairOrders()};
 el("trackOverview").onclick=e=>{const b=e.target.closest("button[data-list-status]");if(!b)return;repairListView.status=repairListView.status===b.dataset.listStatus?"":b.dataset.listStatus;repairListView.page=0;renderRepairOrders()};
 
+function renderRepairTechnician_(o){
+  const recorded=String(o?.technician||"").trim();
+  el("repairTechnician").textContent=recorded||"尚未登錄";
+}
 function openRepairOrder(o){
   cameraContextRevision_++;
   const s=storeFor(o);
@@ -1994,7 +2003,7 @@ function openRepairOrder(o){
   el("repairStart").textContent=s.firstStart?formatHM(s.firstStart):"--:--";
   el("repairEnd").textContent=s.end?formatHM(s.end):"--:--";
   el("repairTypeSelect").value=s.type||"";el("repairClassSelect").value=s.classification;
-  el("repairTechnician").textContent=currentRepairUser||"—";
+  renderRepairTechnician_(o);
   updateRepairTypeUI();
   el("saveRepairMsg").classList.add("hidden");el("followPanel").classList.add("hidden");
   el("completeRepairBtn").disabled=s.status==="已完成";
