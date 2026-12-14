@@ -14,7 +14,7 @@
   monthlyBtn.disabled=true;
   const oldTitle=repairBtn.getAttribute("title")||"";
   const oldButtonLabel=repairBtn.textContent;
-  const scriptVersion="20261211-v78-edit";
+  const scriptVersion="20261214-v81-close-feedback";
   window.__mrEditV78Ready=false;
   window.__mrRelayV2Ready=false;
   window.__mrTextV58Ready=false;window.__mrTextMultiV73Ready=false;
