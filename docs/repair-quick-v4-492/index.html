@@ -972,7 +972,7 @@ html:has(.video-record-controls:not([hidden])),body:has(.video-record-controls:n
 
         <div class="section-title" id="repairTechTitle">機修處理人</div>
         <div class="repair-tech-box" id="repairTechnician">—</div>
-        <div class="select-note">顯示此工單實際已登錄的機修處理人，僅查看或修改報修資料不會改變此欄位。</div>
+        <div class="select-note" id="repairTechnicianNote">依工單紀錄顯示機修處理人。</div>
 
         <div class="section-title">維修時間</div>
         <div class="time-grid">
@@ -1980,7 +1980,9 @@ el("trackOverview").onclick=e=>{const b=e.target.closest("button[data-list-statu
 
 function renderRepairTechnician_(o){
   const recorded=String(o?.technician||"").trim();
-  el("repairTechnician").textContent=recorded||"尚未登錄";
+  const prefill=!recorded&&repairAuth&&o&&REPAIR_OPEN_STATUSES.includes(repairListStatus_(o))?String(currentRepairUser||"").trim():"";
+  el("repairTechnician").textContent=recorded||prefill||"尚未登錄";
+  el("repairTechnicianNote").textContent=prefill?"已帶入登入工號，儲存維修紀錄時登錄。計時依需要啟動。":recorded?"已登錄的機修處理人；僅查看或修改報修資料不會變更。":"此工單尚無機修處理人紀錄。";
 }
 function openRepairOrder(o){
   cameraContextRevision_++;
