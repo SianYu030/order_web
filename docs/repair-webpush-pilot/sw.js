@@ -1,0 +1,4 @@
+self.addEventListener("install",()=>self.skipWaiting());
+self.addEventListener("activate",e=>e.waitUntil(self.clients.claim()));
+self.addEventListener("push",e=>{e.waitUntil((async()=>{let d={};try{d=e.data?.json()||{}}catch{};const id=["demo-w8","demo-e3","demo-e4"].includes(d.id)?d.id:"demo-w8";await self.registration.showNotification("機修課｜遠端推播測試",{body:"虛構工單通知，點擊查看",tag:"repair-pilot-remote",data:{id}});})());});
+self.addEventListener("notificationclick",e=>{e.notification.close();e.waitUntil((async()=>{const url=new URL("./",self.registration.scope);const id=e.notification.data?.id;url.searchParams.set("demo",["demo-w8","demo-e3","demo-e4"].includes(id)?id:"demo-w8");const windows=await self.clients.matchAll({type:"window",includeUncontrolled:true});for(const w of windows){if(w.url.startsWith(self.registration.scope)){const x=await w.navigate(url.href);if(x){await x.focus();return;}}}await self.clients.openWindow(url.href);})());});

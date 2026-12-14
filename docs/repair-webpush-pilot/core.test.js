@@ -1,0 +1,3 @@
+import assert from "node:assert/strict";import {validOrder,filterEvents,markRead} from "./core.js";
+const ep="12345678-1234-1234-1234-123456789abc",rows=[{id:"1",dept:"W8",read:false},{id:"2",dept:"E3",read:true}];
+assert.ok(validOrder("MR2026121102",ep));assert.ok(!validOrder("MR2026121102","bad"));assert.ok(!validOrder("https://evil.test",ep));assert.equal(filterEvents(rows,"W8",false).length,1);assert.equal(filterEvents(rows,"全部",true).length,1);assert.ok(markRead(rows,"1")[0].read&&!rows[0].read);console.log("6 core checks passed");
