@@ -1,4 +1,4 @@
-/* V77: 4K overview plus complete paginated PPT detail; PNG remains overview. */
+/* V78: complete order details and compact shared statistics slides; PNG remains overview. */
 (function(){
 "use strict";
 const W=1920,H=1080,S=2, M=36, INK="#173b5a", BLUE="#145ca7", MUTED="#526c82", LINE="#d6e3ef";
@@ -144,6 +144,64 @@ function renderDetail(c,m,section,rows,page,total){
  footer(c,m,"完整明細 ｜ "+section.shortTitle+" "+page+"/"+total);
 }
 
+// V78: combine small statistics, preserve every row and wrapped cell.
+const compactStatsTitles=new Set(["停機及維修工時","工單時間區段明細","各設備報修件數","各廠區報修件數完整統計"]);
+const STAT_TOP=110,STAT_BOTTOM=1013,STAT_GAP=12,STAT_W=W-2*M,STAT_HALF=(STAT_W-STAT_GAP)/2;
+function statBlocks(c,section,width){
+ const inner=width-24,sum=section.ratios.reduce((n,x)=>n+x,0),sizes=section.ratios.map(n=>inner*n/sum);
+ if(sizes.length!==section.headers.length||sizes.some(x=>!Number.isFinite(x)||x<=18))throw Error("統計欄寬設定錯誤");
+ const size=22,lh=26,capacity=STAT_BOTTOM-STAT_TOP;
+ const headerCells=section.headers.map((v,i)=>wrap(c,v,sizes[i]-16,20,true));
+ const headH=Math.max(...headerCells.map(a=>a.length))*24+8;
+ const noteLines=section.note?wrap(c,section.note,inner-8,17):[];
+ const noteH=noteLines.length?noteLines.length*22+8:0,fixed=38+headH+noteH+8;
+ if(capacity-fixed<lh+6)throw Error("統計頁備註過長");
+ const blocks=[];let rows=[],used=fixed;
+ function flush(){if(rows.length){blocks.push({section,width,inner,sizes,headerCells,headH,noteLines,rows,height:used,size,lh});rows=[];used=fixed;}}
+ section.rows.forEach((row,index)=>{
+  if(row.length!==sizes.length)throw Error("統計欄位數量不一致");
+  const cells=row.map((v,i)=>wrap(c,string(v),sizes[i]-16,size,i===0));
+  const count=Math.max(1,...cells.map(a=>a.length));let offset=0;
+  while(offset<count){
+   let take=Math.floor((capacity-used-6)/lh);
+   if(take<1){flush();continue;}
+   if(offset===0&&count<=Math.floor((capacity-fixed-6)/lh)&&take<count&&rows.length){flush();continue;}
+   take=Math.min(take,count-offset);const height=take*lh+6;
+   rows.push({index,offset,take,height,cells:cells.map(a=>a.slice(offset,offset+take))});used+=height;offset+=take;
+   if(offset<count)flush();
+  }
+ });flush();return blocks.map((b,i)=>({...b,part:i+1,total:blocks.length}));
+}
+function compactStatPages(c,sections){
+ const full=[],half=[];
+ for(const section of sections){if(!section.rows.length)continue;const wide=section.headers.length>4;(wide?full:half).push(...statBlocks(c,section,wide?STAT_W:STAT_HALF));}
+ const shelves=full.map(b=>[b]);for(let i=0;i<half.length;i+=2)shelves.push(half.slice(i,i+2));
+ const pages=[];let page=[],y=STAT_TOP;
+ for(const shelf of shelves){
+  const height=Math.max(...shelf.map(b=>b.height));
+  if(y+height>STAT_BOTTOM&&page.length){pages.push(page);page=[];y=STAT_TOP;}
+  for(const [i,b] of shelf.entries())page.push({...b,x:M+i*(STAT_HALF+STAT_GAP),y});
+  y+=height+STAT_GAP;
+ }
+ if(page.length)pages.push(page);return pages;
+}
+function renderCompactStats(c,m,blocks,page,total){
+ header(c,m,m.title,m.scope+" ｜ 工時與設備統計");
+ for(const b of blocks){
+  const x=b.x+12,label=b.section.shortTitle+"（"+b.section.rows.length+" 筆）"+(b.total>1?" "+b.part+"/"+b.total:"");
+  panel(c,b.x,b.y,b.width,b.height,label,b.section.color);
+  let y=b.y+38,xx=x;
+  rect(c,x,y,b.inner,b.headH,"#e7f0f8");
+  b.headerCells.forEach((lines,i)=>{lines.forEach((s,k)=>txt(c,s,xx+8,y+4+k*24,20,INK,true));xx+=b.sizes[i]});y+=b.headH;
+  for(const row of b.rows){
+   rect(c,x,y,b.inner,row.height,row.index%2?"#fff":"#f6f9fc");xx=x;
+   row.cells.forEach((lines,i)=>{if(i===0&&row.offset&&!lines.length)txt(c,fit(c,"↳ 續第 "+(row.index+1)+" 筆",b.sizes[i]-16,18),xx+8,y+3,18,MUTED);lines.forEach((s,k)=>txt(c,s,xx+8,y+3+k*b.lh,b.size,i===0?BLUE:INK,i===0));xx+=b.sizes[i]});y+=row.height;line(c,x,y,x+b.inner,y);
+  }
+  b.noteLines.forEach((s,k)=>txt(c,s,x+4,y+5+k*22,17,MUTED));
+ }
+ footer(c,m,"工時與設備統計 ｜ "+page+"/"+total);
+}
+
 const xml=s=>'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'+s;
 const P="http://schemas.openxmlformats.org/presentationml/2006/main", A="http://schemas.openxmlformats.org/drawingml/2006/main", R="http://schemas.openxmlformats.org/officeDocument/2006/relationships", PK="http://schemas.openxmlformats.org/package/2006/relationships", CT="http://schemas.openxmlformats.org/package/2006/content-types";
 const ns=' xmlns:a="'+A+'" xmlns:r="'+R+'" xmlns:p="'+P+'"';
@@ -211,7 +269,7 @@ async function open(m,authorized,format="pptx"){
   canvas.width=1;canvas.height=1;
   const detailSections=[...m.sections].sort((a,b)=>Number(b.shortTitle==="本月設備維修工單完整明細")-Number(a.shortTitle==="本月設備維修工單完整明細"));
   for(const section of detailSections){
-   if(!section.rows.length)continue;
+   if(!section.rows.length||compactStatsTitles.has(section.shortTitle))continue;
    // The complete monthly table already includes all completed orders.
    if(section===m.sections[0]&&detailSections.some(x=>x.shortTitle==="本月設備維修工單完整明細"&&x.rows.length>=section.rows.length))continue;
    let frame=makeCanvas();canvas=frame.canvas;
@@ -221,6 +279,8 @@ async function open(m,authorized,format="pptx"){
     const b=await png(canvas);check();images.push(new Uint8Array(await b.arrayBuffer()));canvas.width=1;canvas.height=1;
    }
   }
+  let statFrame=makeCanvas();canvas=statFrame.canvas;const statPages=compactStatPages(statFrame.c,detailSections.filter(s=>compactStatsTitles.has(s.shortTitle)));canvas.width=1;canvas.height=1;
+  for(const [i,blocks] of statPages.entries()){check();statFrame=makeCanvas();canvas=statFrame.canvas;renderCompactStats(statFrame.c,m,blocks,i+1,statPages.length);const b=await png(canvas);check();images.push(new Uint8Array(await b.arrayBuffer()));canvas.width=1;canvas.height=1;}
   check();const file=new Blob(zipParts(deckEntries(images)),{type:"application/vnd.openxmlformats-officedocument.presentationml.presentation"});
   download(file,m.fileName+"_16x9.pptx");
  }finally{if(canvas){canvas.width=1;canvas.height=1}if(active===session)active=null}

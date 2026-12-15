@@ -1,0 +1,2 @@
+# V78 compact PPT
+Only PPT renderer and cache version change. Three/four pages typical target, not hard limit. Complete order tables unchanged; stats share slides with automatic overflow; PNG overview unchanged. Mock-canvas pagination: 10 orders, 3 departments, 10 machines fit one stats slide; 80 orders and oversized machine text paginate without lost cells. Real browser export unverified. No main deployment.
