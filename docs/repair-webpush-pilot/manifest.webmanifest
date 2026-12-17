@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "正道機修課｜通知測試版",
-  "short_name": "機修通知測試",
+  "name": "大成鋼｜設備維修中心（測試）",
+  "short_name": "設備維修中心",
   "lang": "zh-Hant",
   "start_url": "./",
   "scope": "./",
@@ -9,6 +9,11 @@
   "background_color": "#eef3f8",
   "theme_color": "#173b60",
   "icons": [
+    {
+      "src": "icon.svg?v=4",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    },
     {
       "src": "icon-192.png",
       "sizes": "192x192",
