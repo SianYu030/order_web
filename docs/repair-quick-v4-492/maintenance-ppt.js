@@ -96,12 +96,19 @@ function summary(m,compactPpt=false){
 }
 
 // All rows and all wrapped cell lines are retained. Oversized rows continue on the next page.
+function monthlyCompact(section){return section.shortTitle==="本月設備維修工單完整明細"&&section.headers.length===10;}
+function detailCell(section,v,i){
+ const raw=string(v);if(!monthlyCompact(section))return raw;
+ if(i===4){const at=raw.lastIndexOf("\n");return at<0?raw:raw.slice(0,at)+" ｜ "+raw.slice(at+1);}
+ if(i>=7)return raw.replace(/^(\d{4}[/-]\d{1,2}[/-]\d{1,2})\s*/, "$1\n");
+ return raw;
+}
 function detailGeometry(section){
  const inner=W-2*M-24;
- const weights=section.ratios;
+ const compact=monthlyCompact(section);const weights=compact?[.105,.04,.105,.06,.30,.065,.07,.085,.085,.085]:section.ratios;
  if(weights.length!==section.headers.length||weights.some(n=>!Number.isFinite(n)||n<=0))throw Error("明細欄寬設定錯誤");
  const total=weights.reduce((a,b)=>a+b,0);
- return {sizes:weights.map(n=>inner*n/total),inner,size:22,lh:30,top:172,bottom:970};
+ return {sizes:weights.map(n=>inner*n/total),inner,size:22,lh:compact?24:30,pad:compact?4:16,top:172,bottom:970};
 }
 function planDetails(c,section){
  const g=detailGeometry(section),pages=[];let page=[],used=0;
@@ -109,14 +116,14 @@ function planDetails(c,section){
  function flush(){if(page.length){pages.push(page);page=[];used=0;}}
  section.rows.forEach((row,index)=>{
   if(row.length!==g.sizes.length)throw Error("明細欄位數量不一致");
-  const cells=row.map((v,i)=>wrap(c,string(v),g.sizes[i]-18,g.size,i===0));
+  const cells=row.map((v,i)=>wrap(c,detailCell(section,v,i),g.sizes[i]-18,g.size,i===0));
   const lines=Math.max(...cells.map(a=>a.length),1);let offset=0;
   while(offset<lines){
-   let take=Math.floor((capacity-used-16)/g.lh);
+   let take=Math.floor((capacity-used-g.pad)/g.lh);
    if(take<1){flush();continue}
-   if(offset===0&&lines<=Math.floor((capacity-16)/g.lh)&&take<lines&&used){flush();continue}
+   if(offset===0&&lines<=Math.floor((capacity-g.pad)/g.lh)&&take<lines&&used){flush();continue}
    take=Math.min(take,lines-offset);
-   const height=take*g.lh+16;
+   const height=take*g.lh+g.pad;
    page.push({index,offset,take,height,cells:cells.map(a=>a.slice(offset,offset+take))});
    used+=height;offset+=take;
    if(offset<lines)flush();
@@ -136,7 +143,7 @@ function renderDetail(c,m,section,rows,page,total){
   xx=x;
   row.cells.forEach((lines,i)=>{
    if(i===0&&row.offset&&lines.length===0)txt(c,fit(c,"↳ 續第 "+(row.index+1)+" 筆",g.sizes[i]-18,18),xx+9,y+8,18,MUTED);
-   lines.forEach((v,k)=>txt(c,v,xx+9,y+8+k*g.lh,g.size,i===0?BLUE:INK,i===0));
+   lines.forEach((v,k)=>txt(c,v,xx+9,y+g.pad/2+k*g.lh,g.size,i===0?BLUE:INK,i===0));
    xx+=g.sizes[i];
   });
   y+=row.height;line(c,x,y,x+g.inner,y);
