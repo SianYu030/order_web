@@ -1,0 +1,1 @@
+(function(){"use strict";if(!window.isSecureContext||!("serviceWorker" in navigator))return;window.repairPushRegistrationV83=navigator.serviceWorker.register("./repair-push-sw.js",{scope:"./"}).catch(function(){return null;});})();
