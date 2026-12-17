@@ -1,0 +1,19 @@
+{
+  "id": "./",
+  "name": "大成鋼｜設備維修中心",
+  "short_name": "設備維修中心",
+  "lang": "zh-Hant",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f3f6fa",
+  "theme_color": "#0b3f70",
+  "icons": [
+    {
+      "src": "repair-app-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
