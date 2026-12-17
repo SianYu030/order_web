@@ -56,40 +56,42 @@ function tablePreview(c,section,x,y,w,h,limit,ratios,showCount=true){
   cx=x+12;row.forEach((v,i)=>{const n=Math.max(1,Math.min(2,Math.floor((rowH-5)/21)));clippedText(c,i===1&&/^\d{4}-\d{2}-\d{2}$/.test(String(v))?String(v).slice(2).replaceAll("-","/"):string(v),cx+5,yy+4,sizes[i]-10,17,i===0?BLUE:INK,i===0,n,21);cx+=sizes[i]});line(c,x+12,yy+rowH,x+w-12,yy+rowH);
  });
 }
-function summary(m){
+function summary(m,compactPpt=false){
  const {canvas,c}=makeCanvas();header(c,m,m.title,m.scope+" ｜ 維修總覽");
  const width=(W-2*M-12*(m.kpis.length-1))/m.kpis.length;
- m.kpis.forEach((k,i)=>{const x=M+i*(width+12),[bg,fg]=tones[i];rect(c,x,110,width,116,bg,LINE,10);
+ m.kpis.forEach((k,i)=>{const x=M+i*(width+12),[bg,fg]=tones[i];rect(c,x,110,width,compactPpt?132:116,bg,LINE,10);
  txt(c,fit(c,k[0],width-16,23,true),x+width/2,121,23,fg,true,"center");
  let size=41;while(size>24&&fit(c,k[1],width-16,size,true)!==String(k[1]))size--;txt(c,fit(c,k[1],width-16,size,true),x+width/2,151,size,fg,true,"center");
- txt(c,fit(c,k[2],width-16,17),x+width/2,201,17,fg,false,"center");
+ if(compactPpt){const notes=wrap(c,k[2],width-16,17);notes.slice(0,2).forEach((v,j)=>txt(c,j===1&&notes.length>2?fit(c,v+"…",width-16,17):v,x+width/2,199+j*19,17,fg,false,"center"));}else txt(c,fit(c,k[2],width-16,17),x+width/2,201,17,fg,false,"center");
  });
- const y=241,h=282,gap=12,cw=(W-2*M-gap*3)/4;
+ let y=compactPpt?257:241;const h=compactPpt?371:282,gap=12,cw=compactPpt?(W-2*M-gap)/2:(W-2*M-gap*3)/4;
  let x=M;panel(c,x,y,cw,h,"各廠區報修件數");
  const all=m.depts, bars=all.length>7?[...all.slice(0,6),["其他廠區合計",all.slice(6).reduce((n,a)=>n+a[1],0)]]:all;
- const max=Math.max(1,...bars.map(a=>a[1])), dy=Math.min(47,Math.floor(225/Math.max(1,bars.length)));
+ const max=Math.max(1,...bars.map(a=>a[1])), dy=Math.min(compactPpt?62:47,Math.floor((h-57)/Math.max(1,bars.length)));
  if(!bars.length)txt(c,"本月無設備報修",x+14,y+65,22,MUTED);
  bars.forEach(([d,n],i)=>{const yy=y+45+i*dy;txt(c,fit(c,d,cw-90,18,true),x+14,yy,18,INK,true);txt(c,n+" 件",x+cw-14,yy,18,INK,true,"right");rect(c,x+14,yy+22,cw-28,6,"#e3edf7",null,3);if(n)rect(c,x+14,yy+22,(cw-28)*n/max,6,"#197ad2",null,3)});
  x+=cw+gap;panel(c,x,y,cw,h,"維修類型占比");
- const total=m.types.reduce((n,a)=>n+a[1],0), cx=x+105,cy=y+146;
+ const total=m.types.reduce((n,a)=>n+a[1],0), cx=x+(compactPpt?170:105),cy=y+(compactPpt?191:146);
  if(!total)txt(c,"本月無維修類型資料",x+14,y+65,22,MUTED);
- else{let angle=-Math.PI/2;m.types.forEach(([label,n],i)=>{const end=angle+n/total*Math.PI*2;c.beginPath();c.arc(cx,cy,72,angle,end);c.arc(cx,cy,47,end,angle,true);c.closePath();c.fillStyle=palette[i%palette.length];c.fill();angle=end});
+ else if(compactPpt){
+  m.types.forEach(([label,n],i)=>{const yy=y+48+i*48;txt(c,fit(c,label,cw-160,20,true),x+14,yy,20,INK,true);txt(c,n+" 件 / "+(n/total*100).toFixed(1)+"%",x+cw-14,yy,20,INK,true,"right");rect(c,x+14,yy+26,cw-28,9,"#e3edf7",null,3);if(n)rect(c,x+14,yy+26,(cw-28)*n/total,9,palette[i%palette.length],null,3);});
+ }else{let angle=-Math.PI/2;m.types.forEach(([label,n],i)=>{const end=angle+n/total*Math.PI*2;c.beginPath();c.arc(cx,cy,72,angle,end);c.arc(cx,cy,47,end,angle,true);c.closePath();c.fillStyle=palette[i%palette.length];c.fill();angle=end});
  txt(c,total+" 件",cx,cy-13,23,BLUE,true,"center");
- m.types.forEach(([label,n],i)=>{let yy=y+58+i*30;rect(c,x+197,yy+4,12,12,palette[i%palette.length]);txt(c,fit(c,label,cw-284,18),x+216,yy,18,INK);txt(c,(n/total*100).toFixed(1)+"%",x+cw-14,yy,18,INK,false,"right")});}
- x+=cw+gap;panel(c,x,y,cw,h,"各設備報修件數");
+ m.types.forEach(([label,n],i)=>{let yy=y+58+i*30;rect(c,x+(compactPpt?292:197),yy+4,12,12,palette[i%palette.length]);txt(c,fit(c,label,cw-(compactPpt?380:284),18),x+(compactPpt?311:216),yy,18,INK);txt(c,(n/total*100).toFixed(1)+"%",x+cw-14,yy,18,INK,false,"right")});}
+ if(compactPpt){x=M;y+=h+gap;}else x+=cw+gap;panel(c,x,y,cw,h,"各設備報修件數");
  if(!m.top.length)txt(c,"本月無機台排名資料",x+14,y+65,22,MUTED);
- m.top.slice(0,5).forEach((a,i)=>{const yy=y+48+i*39;txt(c,fit(c,a.dept+" ｜ "+a.machine,cw-82,19,true),x+14,yy,19,INK,true);txt(c,a.count+" 件",x+cw-14,yy,19,BLUE,true,"right");line(c,x+14,yy+28,x+cw-14,yy+28)});
+ m.top.slice(0,5).forEach((a,i)=>{const yy=y+48+i*(compactPpt?54:39);txt(c,fit(c,a.dept+" ｜ "+a.machine,cw-82,19,true),x+14,yy,19,INK,true);txt(c,a.count+" 件",x+cw-14,yy,19,BLUE,true,"right");line(c,x+14,yy+28,x+cw-14,yy+28)});
  if(m.top.length){const total=m.topTotal||m.top.length;txt(c,fit(c,total>5?"共 "+total+" 台；其餘見完整明細":m.topNote||"同件數不分名次",cw-28,16),x+14,y+h-25,16,MUTED);}
  x+=cw+gap;panel(c,x,y,cw,h,"近六個月報修趨勢");
  const left=x+29,right=x+cw-25,top=y+73,bottom=y+h-48,highest=Math.max(1,...m.trend.map(a=>a[1]));
  [0,.5,1].forEach(f=>line(c,left,bottom-f*(bottom-top),right,bottom-f*(bottom-top),LINE,1));
  const points=m.trend.map((a,i)=>[left+(right-left)*i/Math.max(1,m.trend.length-1),bottom-a[1]/highest*(bottom-top)]);
  points.forEach((p,i)=>{if(i)line(c,...points[i-1],...p,"#197ad2",3);c.beginPath();c.arc(p[0],p[1],5,0,Math.PI*2);c.fillStyle="#197ad2";c.fill();txt(c,m.trend[i][1],p[0],p[1]-23,18,BLUE,true,"center");txt(c,m.trend[i][0],p[0],bottom+13,17,MUTED,false,"center")});
- const half=(W-2*M-gap)/2;
+ if(!compactPpt){const half=(W-2*M-gap)/2;
  tablePreview(c,m.sections[0],M,539,half,288,4,[.19,.11,.075,.16,.29,.095,.08]);
  tablePreview(c,m.sections[1],M+half+gap,539,half,288,4,[.19,.12,.09,.18,.25,.10,.07]);
  const special=m.sections[2], specialTitle=special.shortTitle+(m.specialSummary?" ｜ "+m.specialSummary:"");
- tablePreview(c,{...special,shortTitle:specialTitle},M,840,W-2*M,183,3,[.14,.09,.08,.43,.12,.14]);
+ tablePreview(c,{...special,shortTitle:specialTitle},M,840,W-2*M,183,3,[.14,.09,.08,.43,.12,.14]);}
  footer(c,m,m.sections.some(s=>s.rows.length)?"16:9 總覽 ｜ PPT 後續頁為完整明細":"16:9 總覽");return canvas;
 }
 
@@ -144,6 +146,24 @@ function renderDetail(c,m,section,rows,page,total){
  footer(c,m,"完整明細 ｜ "+section.shortTitle+" "+page+"/"+total);
 }
 
+// The order number alone is insufficient because MR numbers may be reused.
+// Match a multiset of the actual fields, and retain differing original hours.
+function uncoveredCompleted(section,full){
+ if(!full)return section.rows;
+ const used=new Set(),dateKey=v=>{const x=String(v||"").match(/(20\d{2})[/-](\d{1,2})[/-](\d{1,2})/);return x?x[1]+"-"+x[2].padStart(2,"0")+"-"+x[3].padStart(2,"0"):"";};
+ const minutes=v=>{const x=String(v||"").match(/(?:(\d+)\s*時\s*)?(\d+)\s*分/);return x?Number(x[1]||0)*60+Number(x[2]):NaN;};
+ return section.rows.filter(row=>{
+  const i=full.rows.findIndex((r,j)=>{
+   if(used.has(j)||String(r[0])!==String(row[0])||String(r[1])!==String(row[2])||String(r[2])!==String(row[3])||!["已完成","結案","已結案"].includes(String(r[3]).trim()))return false;
+   if(String(r[4])!==string(row[4])+"\n"+string(row[5]))return false;
+   if(dateKey(row[1])&&dateKey(row[1])!==dateKey(r[7]))return false;
+   const n=Number(row[6]),m=minutes(r[6]);
+   return row[6]==="未登錄"||Number.isFinite(n)&&Number.isFinite(m)&&Math.abs(n*60-m)<=3.01;
+  });
+  if(i<0)return true;used.add(i);return false;
+ });
+}
+
 // V78: combine small statistics, preserve every row and wrapped cell.
 const compactStatsTitles=new Set(["停機及維修工時","工單時間區段明細","各設備報修件數","各廠區報修件數完整統計"]);
 const STAT_TOP=110,STAT_BOTTOM=1013,STAT_GAP=12,STAT_W=W-2*M,STAT_HALF=(STAT_W-STAT_GAP)/2;
@@ -174,7 +194,8 @@ function statBlocks(c,section,width){
 }
 function compactStatPages(c,sections){
  const full=[],half=[];
- for(const section of sections){if(!section.rows.length)continue;const wide=section.headers.length>4;(wide?full:half).push(...statBlocks(c,section,wide?STAT_W:STAT_HALF));}
+ const nonempty=sections.filter(s=>s.rows.length),narrowCount=nonempty.filter(s=>s.headers.length<=4).length;
+ for(const section of nonempty){const wide=section.headers.length>4||(narrowCount===1&&statBlocks(c,section,STAT_W).length===1);(wide?full:half).push(...statBlocks(c,section,wide?STAT_W:STAT_HALF));}
  const shelves=full.map(b=>[b]);for(let i=0;i<half.length;i+=2)shelves.push(half.slice(i,i+2));
  const pages=[];let page=[],y=STAT_TOP;
  for(const shelf of shelves){
@@ -263,15 +284,21 @@ async function open(m,authorized,format="pptx"){
  let canvas;
  try{
   if(document.fonts?.ready)await document.fonts.ready;check();
-  canvas=summary(m);const image=await png(canvas);check();
+  canvas=summary(m,format==="pptx");const image=await png(canvas);check();
   if(format==="png"){download(image,m.fileName+"_總覽_16x9.png");return}
   const images=[new Uint8Array(await image.arrayBuffer())];check();
   canvas.width=1;canvas.height=1;
   const detailSections=[...m.sections].sort((a,b)=>Number(b.shortTitle==="本月設備維修工單完整明細")-Number(a.shortTitle==="本月設備維修工單完整明細"));
-  for(const section of detailSections){
+  for(let section of detailSections){
    if(!section.rows.length||compactStatsTitles.has(section.shortTitle))continue;
-   // The complete monthly table already includes all completed orders.
-   if(section===m.sections[0]&&detailSections.some(x=>x.shortTitle==="本月設備維修工單完整明細"&&x.rows.length>=section.rows.length))continue;
+   // Only suppress completed rows individually proven to be represented by the
+   // complete monthly detail; preserve unmatched or differing original records.
+   if(section===m.sections[0]){
+    const full=detailSections.find(x=>x.shortTitle==="本月設備維修工單完整明細");
+    const leftovers=uncoveredCompleted(section,full);
+    if(!leftovers.length)continue;
+    if(leftovers.length!==section.rows.length)section={...section,rows:leftovers,note:(section.note||"")+"；其餘已完成工單已列在本月完整明細。"};
+   }
    let frame=makeCanvas();canvas=frame.canvas;
    const pages=planDetails(frame.c,section);canvas.width=1;canvas.height=1;
    for(const [i,rows] of pages.entries()){
@@ -287,3 +314,4 @@ async function open(m,authorized,format="pptx"){
 }
 window.maintenancePpt={open,close};
 })();
+
