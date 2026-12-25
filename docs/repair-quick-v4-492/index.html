@@ -1430,10 +1430,12 @@ async function loadLiveOrders(renderList=true){
   if(renderList)renderRepairOrders();
 }
 
+let repairBackgroundReadV84_=null;
 async function refreshLiveOrdersInBackground_(force=false){
   if(!SYNC_API_URL)return;
   if(!force && LIVE_ORDERS_LAST_SYNC && (Date.now()-LIVE_ORDERS_LAST_SYNC)<30000)return;
-
+  if(!force && repairBackgroundReadV84_)return repairBackgroundReadV84_;
+  const task=(async()=>{
   try{
     await loadLiveOrders(false);
     el("repairListSyncWarning").hidden=true;
@@ -1445,6 +1447,9 @@ async function refreshLiveOrdersInBackground_(force=false){
     warning.textContent=LIVE_ORDERS.length?"工單更新失敗，目前顯示先前資料，請按更新重試。":"目前無法取得工單資料，請按更新重試。";
     warning.hidden=false;
   }
+  })();
+  repairBackgroundReadV84_=task;
+  try{return await task;}finally{if(repairBackgroundReadV84_===task)repairBackgroundReadV84_=null;}
 }
 async function syncPost_(payload){
   if(!SYNC_API_URL) return false;
