@@ -509,15 +509,84 @@ function annualModelV85(orders,year,dept,match){
  const regular=rows.filter(o=>!isSpecial(o)),special=rows.filter(isSpecial),done=regular.filter(isDone);
  return {regular,special,done,trend:Array.from({length:12},(_,i)=>regular.filter(o=>orderMonth(o)===year+"-"+String(i+1).padStart(2,"0")).length)};
 }
+
+let annualRunV85=0,annualDataV85=null,annualPageV85=0,annualExportV85=false;
+function annualTimeV85(){
+ const a=annualDataV85;
+ if(!a||a.year!==state.year||a.token!==reportToken()||a.revision!==reportRevision)return null;
+ return a;
+}
+async function loadAnnualTimeV85(){
+ const token=reportToken(),year=state.year,revision=reportRevision,run=++annualRunV85;
+ if(!token||!state.loaded||state.error||state.busy)return;
+ const valid=()=>run===annualRunV85&&revision===reportRevision&&year===state.year&&state.reportMode==="year"&&reportToken()===token;
+ const a=annualDataV85={year,token,revision,busy:true,months:[]};
+ const core=window.RepairTimeV58;
+ render();
+ try{
+ for(let i=1;i<=12;i++){
+  if(!valid())return;
+  const month=year+"-"+String(i).padStart(2,"0");if(month>monthNow())break;
+  try{
+   if(!core)throw Error("計時模組未載入");
+   const snap=await loadTimeSnapshotV58(token,month,valid);
+   reportGuard(token,valid);
+   const asOf=core.instant(snap.asOf);
+   if(!Number.isFinite(asOf)||asOf>Date.now()+60000||(month<monthNow()&&(!snap.frozen||asOf<core.monthBounds(month)[1])))throw Error("封存截止未確認");
+   a.months.push({month,snap,asOf});
+  }catch(e){if(!valid())return;a.months.push({month,error:String(e.message||e)});}
+  if(valid())render();
+ }
+ }finally{a.busy=false;if(valid())render();}
+}
+function annualTimeModelV85(m){
+ const a=annualTimeV85(),core=window.RepairTimeV58,months=[],byOrder=new Map();
+ const special=new Set(state.orders.filter(isSpecial).map(o=>JSON.stringify([o.no,o.photoEpoch||null])));
+ for(const x of a?.months||[]){
+  if(x.error){months.push({month:x.month,error:x.error});continue;}
+  try{
+   const records=x.snap.records.filter(r=>(state.dept==="全部"||r.dept===state.dept)&&!special.has(JSON.stringify([r.orderNo,r.epoch||null]))&&String(r.machineKey||"").trim()!==SPECIAL).map(r=>({...r,machineKey:machineKey(r.dept,r.machineKey)}));
+   const keys=new Set(records.map(r=>JSON.stringify([r.orderNo,r.epoch||null])));
+   for(const o of m.regular.filter(o=>orderMonth(o)===x.month))if(!keys.has(JSON.stringify([o.no,o.photoEpoch||null])))records.push({orderNo:o.no,epoch:o.photoEpoch||null,dept:o.dept,machineKey:machineKey(o.dept,o.machine),verified:false});
+   const summary=core.monthSummary(records,x.month,x.asOf,core.standardWork);
+   months.push({month:x.month,summary});
+   for(const row of summary.rows){const key=JSON.stringify([row.orderNo,row.epoch||null]);const v=byOrder.get(key)||{work:0,down:0,workKnown:0,downKnown:0};if(Number.isFinite(row.workMs)){v.work+=row.workMs;v.workKnown++;}if(Number.isFinite(row.productionDowntimeMs)){v.down+=row.productionDowntimeMs;v.downKnown++;}byOrder.set(key,v);}
+  }catch(e){months.push({month:x.month,error:String(e.message||e)});}
+ }
+ const sum=key=>{const known=months.filter(x=>x.summary&&Number.isFinite(x.summary[key])&&(!x.summary.unknown.length||x.summary.rows.length));return known.length?timeHoursV58(known.reduce((n,x)=>n+x.summary[key],0)):"未取得";};
+ const old=originalWorkV72_(m.regular);
+ const expected=state.year===monthNow().slice(0,4)?Number(monthNow().slice(5)):12;
+ const complete=months.length===expected&&months.every(x=>x.summary?.complete);
+ const note=(a?.busy?"讀取中；":"")+months.filter(x=>x.summary).length+"/"+expected+" 月已取得；"+(complete?"完整區段":"部分資料，非完整年度合計");
+ const rows=[...m.regular,...m.special].sort((a,b)=>orderMonth(b).localeCompare(orderMonth(a))||String(b.no).localeCompare(String(a.no))).map(o=>{const v=byOrder.get(JSON.stringify([o.no,o.photoEpoch||null]));return [o.no,orderMonth(o),reportDept(o),displayMachine(o),o.status||"未登錄",o.content||o.issue||"",o.technician||"未登錄",v?.downKnown?timeHoursV58(v.down):"未取得",v?.workKnown?timeHoursV58(v.work):"未取得",reportHours(o)];});
+ return {a,months,rows,note,work:sum("workMs"),down:sum("productionMs"),old:old.known?timeHoursV58(old.ms):"未登錄",oldNote:old.known+" 筆已登錄，"+old.missing+" 筆未登錄"};
+}
+const annualHeadersV85=["工單","報修月份","廠區","設備","狀態","維修內容","處理人","已取得停機","已取得維修","原登錄工時(h)"];
+function annualDetailsV85(m,t){
+ const pages=Math.max(1,Math.ceil(t.rows.length/20));annualPageV85=Math.max(0,Math.min(annualPageV85,pages-1));
+ const table=(headers,rows)=>'<div class="mr-tablescroll"><table><thead><tr>'+headers.map(v=>'<th>'+esc(v)+'</th>').join("")+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(v=>'<td>'+esc(v)+'</td>').join("")+'</tr>').join("")+'</tbody></table></div>';
+ return '<div class="mr-kpis">'+kpi("已取得停機時間",t.down,"","red",t.note)+kpi("已取得實際維修",t.work,"","purple",t.note)+kpi("原登錄維修工時",t.old,"","purple",t.oldNote)+'</div><div class="mr-panel"><h3>年度計時資料</h3><button type="button" id="mrAnnualTime" '+(t.a?.busy?"disabled":"")+'>'+(t.a?.busy?"讀取中…":"讀取年度計時")+'</button>'+table(["月份","設備停機","實際維修","資料狀態"],t.months.map(x=>[x.month,x.summary?timeHoursV58(x.summary.productionMs):"未取得",x.summary?timeHoursV58(x.summary.workMs):"未取得",x.error||(x.summary.complete?"完整":"部分區段")]))+'</div><article class="mr-list"><h3>年度完整工單明細（'+t.rows.length+' 件）</h3>'+table(annualHeadersV85,t.rows.slice(annualPageV85*20,annualPageV85*20+20))+'<div class="mr-pager"><button id="mrAnnualPrev" '+(annualPageV85===0?"disabled":"")+'>上一頁</button><span>'+ (annualPageV85+1)+' / '+pages+'</span><button id="mrAnnualNext" '+(annualPageV85>=pages-1?"disabled":"")+'>下一頁</button></div><p>計時按年度內已取得區段統計，原登錄工時另列，不重複加總。</p></article>';
+}
+async function exportAnnualV85(format){
+ if(annualExportV85||!state.loaded||state.error||state.busy||annualTimeV85()?.busy)return;
+ const token=reportToken(),revision=reportRevision;if(!token)return;
+ const m=annualModelV85(state.orders,state.year,state.dept,()=>true),t=annualTimeModelV85(m),n=m.regular.length;
+ const sections=[{shortTitle:"年度完整工單明細",headers:annualHeadersV85,rows:t.rows,ratios:[.12,.09,.06,.12,.07,.19,.08,.09,.09,.09],color:"#145ca7",note:t.note+"；原登錄工時另列。"}, {shortTitle:"年度計時資料",headers:["月份","停機","維修","狀態"],rows:t.months.map(x=>[x.month,x.summary?timeHoursV58(x.summary.productionMs):"未取得",x.summary?timeHoursV58(x.summary.workMs):"未取得",x.error||(x.summary.complete?"完整":"部分區段")]),ratios:[.2,.2,.2,.4],color:"#145ca7",note:t.note}];
+ const top=rankMachinesByDept(m.regular);
+ const model={title:state.year+"年 設備維修年報",scope:state.dept,fileName:state.year+"_設備維修年報_"+state.dept,stamp:new Date(state.syncedAt).toLocaleString("zh-TW"),kpis:[["報修總數",n+" 件","依報修年度"],["已完成",m.done.length+" 件","目前狀態"],["未完成",(n-m.done.length)+" 件","目前狀態"],["完成率",n?(100*m.done.length/n).toFixed(1)+"%":"不適用","依報修年度"],["已取得停機",t.down,t.note],["已取得維修",t.work,t.note],["特殊作業",m.special.length+" 件","另列"],["原登錄工時",t.old,t.oldNote]],depts:countsBy(m.regular,"dept"),types:countsBy(m.regular,"type"),top:top.slice(0,5),topTotal:top.length,topNote:machineCountNote(top),trend:m.trend.map((v,i)=>[(i+1)+"月",v]),specialSummary:specialDeptSummary(m.special),sections};
+ annualExportV85=true;try{if(!window.maintenancePpt)throw Error("匯出模組未載入");await window.maintenancePpt.open(model,()=>reportToken()===token&&reportRevision===revision,format);}catch(e){alert(e.message||"匯出失敗");}finally{annualExportV85=false;}
+}
+
 function renderAnnualV85(){
  const el=$("mrAnnual"),years=Array.from(new Set([monthNow().slice(0,4),state.year,...state.orders.map(o=>orderMonth(o).slice(0,4)).filter(y=>/^20\d{2}$/.test(y))])).sort().reverse();
  const m=annualModelV85(state.orders,state.year,state.dept,()=>true);
- el.innerHTML='<div class="mr-control"><label>年度</label><select id="mrYear">'+years.map(y=>'<option '+(y===state.year?'selected':'')+'>'+esc(y)+'</option>').join("")+'</select><label>廠區</label><select id="mrYearDept">'+reportDepartments().map(d=>'<option '+(d===state.dept?'selected':'')+'>'+esc(d)+'</option>').join("")+'</select><button type="button" class="mr-reload" id="mrYearReload">'+(state.busy?'取消同步':'↻ 更新資料')+'</button></div><div class="mr-notice">'+esc(state.busy?'正在同步資料…':state.error?'資料未確認：'+state.error:!state.loaded?'尚未取得正式資料':'依報修月份歸類；年度計時及匯出尚未開放。')+'</div>';
+ el.innerHTML='<div class="mr-control"><label>年度</label><select id="mrYear">'+years.map(y=>'<option '+(y===state.year?'selected':'')+'>'+esc(y)+'</option>').join("")+'</select><label>廠區</label><select id="mrYearDept">'+reportDepartments().map(d=>'<option '+(d===state.dept?'selected':'')+'>'+esc(d)+'</option>').join("")+'</select><button type="button" class="mr-reload" id="mrYearReload">'+(state.busy?'取消同步':'↻ 更新資料')+'</button></div><div class="mr-notice">'+esc(state.busy?'正在同步資料…':state.error?'資料未確認：'+state.error:!state.loaded?'尚未取得正式資料':'依報修月份歸類；年度計時按已取得區段統計。')+'</div>';
  if(state.loaded&&!state.error&&!state.busy){
  const n=m.regular.length;
  el.insertAdjacentHTML("beforeend",'<div class="mr-kpis">'+kpi("年度設備維修",n,"件","blue","依報修年度")+kpi("已完成",m.done.length,"件","green","目前狀態")+kpi("未完成",n-m.done.length,"件","orange","目前狀態")+kpi("完成率",n?(100*m.done.length/n).toFixed(1):"不適用",n?"%":"","teal","依報修年度")+kpi("通報停機",m.regular.filter(o=>String(o.stop||"").trim()==="是").length,"件","red","非停機時數")+kpi("特殊作業",m.special.length,"件","special","另列統計")+'</div><div class="mr-panel"><h3>全年每月維修件數</h3><div style="display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px">'+m.trend.map((v,i)=>'<div style="text-align:center;padding:8px;background:#edf4fc">'+(i+1)+'月<br><strong>'+v+'</strong></div>').join("")+'</div></div><div class="mr-panels"><div class="mr-panel"><h3>各廠區維修件數</h3>'+panelBars(m.regular)+'</div><div class="mr-panel"><h3>維修類型</h3>'+panelDonut(m.regular)+'</div><div class="mr-panel"><h3>設備維修件數</h3>'+panelTop(m.regular)+'</div></div>');
  }
- $("mrYear").onchange=e=>{state.year=e.target.value;render()};$("mrYearDept").onchange=e=>{state.dept=e.target.value;state.machine="";state.machineCategory="all";render()};$("mrYearReload").onclick=()=>state.busy?cancelReportReloadV71_():reload();
+ if(state.loaded&&!state.error&&!state.busy){const t=annualTimeModelV85(m);el.insertAdjacentHTML("beforeend",'<div class="mr-control"><button id="mrAnnualPpt" '+(t.a?.busy?"disabled":"")+'>匯出 PPT</button><button id="mrAnnualPng" '+(t.a?.busy?"disabled":"")+'>匯出 PNG（4K）</button></div>'+annualDetailsV85(m,t));$("mrAnnualTime").onclick=loadAnnualTimeV85;$("mrAnnualPrev").onclick=()=>{annualPageV85--;render()};$("mrAnnualNext").onclick=()=>{annualPageV85++;render()};$("mrAnnualPpt").onclick=()=>exportAnnualV85("pptx");$("mrAnnualPng").onclick=()=>exportAnnualV85("png");}
+ $("mrYear").onchange=e=>{annualRunV85++;annualDataV85=null;annualPageV85=0;state.year=e.target.value;render()};$("mrYearDept").onchange=e=>{state.dept=e.target.value;state.machine="";state.machineCategory="all";render()};$("mrYearReload").onclick=()=>state.busy?cancelReportReloadV71_():reload();
 }
 function make(){
  if(initialised)return;
@@ -526,7 +595,7 @@ function make(){
  '<div class="mr-dept" style="margin:8px 0" role="group" aria-label="報告期間"><button type="button" data-report-period="month">維修月報</button><button type="button" data-report-period="year">維修年報</button></div><div id="mrAnnual" hidden></div><div id="mrMonthlyBody">'+
  '<div class="mr-control"><label for="mrMonth">月份</label><div class="mr-month"><button type="button" id="mrMonthPrev" aria-label="上一個月" title="上一個月"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button><input id="mrMonth" type="month"><button type="button" id="mrMonthNext" aria-label="下一個月" title="下一個月"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button></div><label>廠區</label><div id="mrDepts" class="mr-dept">'+["全部","E3","E4","E5","W8","W8整修&組立","空壓機室"].map(n=>'<button type="button" data-dept="'+esc(n)+'">'+esc(n)+'</button>').join("")+'</div><button class="mr-reload" type="button" id="mrReload">↻ 更新資料</button><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="mr-reload" type="button" id="mrExportPpt" disabled style="background:#214e72;margin-left:0">匯出 PPT</button><button class="mr-reload" type="button" id="mrExportPng" disabled style="background:#21684e;border-color:#21684e;margin-left:0">匯出 PNG（4K）</button></div><div class="mr-machine-control"><label for="mrMachineCategory">類別</label><select id="mrMachineCategory"><option value="all">全部設備類別</option></select><label for="mrMachine">機台</label><select id="mrMachine"><option value="">全部機台</option></select><label for="mrMachinePeriod">履歷範圍</label><select id="mrMachinePeriod"><option value="all">全部歷史月份</option><option value="month">所選月份</option></select></div></div>'+
  '<div class="mr-notice" id="mrFetchStatus">正在準備月報資料…</div><div class="mr-kpis" id="mrKpis"></div><div class="mr-panels" id="mrPanels"></div><article class="mr-list mr-machine-history" id="mrMachineHistory" hidden></article><div class="mr-lists" id="mrLists"></div></div>';
- root.querySelectorAll("[data-report-period]").forEach(b=>b.onclick=()=>{state.reportMode=b.dataset.reportPeriod;render()});
+ root.querySelectorAll("[data-report-period]").forEach(b=>b.onclick=()=>{if(state.reportMode!==b.dataset.reportPeriod){annualRunV85++;if(annualDataV85?.busy)annualDataV85=null;}state.reportMode=b.dataset.reportPeriod;render()});
  let savedView="auto";try{savedView=localStorage.getItem("maintenanceReportView")||"auto"}catch(_){};applyReportView(savedView);root.querySelectorAll("[data-report-view]").forEach(b=>b.onclick=()=>applyReportView(b.dataset.reportView));
  $("mrMonthPrev").onclick=()=>{state.month=monthAdd(state.month,-1);state.machinePage=0;state.page={done:0,open:0,special:0};void refreshTimeV58()};
  $("mrMonthNext").onclick=()=>{state.month=monthAdd(state.month,1);state.machinePage=0;state.page={done:0,open:0,special:0};void refreshTimeV58()};
@@ -672,7 +741,7 @@ window.maintenanceReport={
   if(l.status!==d.status||l.activeDown!==d.activeDown||core.sum(intervals)!==d.downtimeMs)throw Error("停機區段與回執不符");
   return core.scheduled(intervals,core.standardWork);
  },
- clear(){window.maintenancePpt?.close();reportRevision++;timeRevisionV58++;timeSnapshotV58=null;reportSession="";loader=null;state.orders=[];state.machineCategory="all";state.machine="";state.machinePage=0;state.loaded=false;state.error="";state.busy=false;state.timeBusy=false;state.timeError="";render();},
+ clear(){annualRunV85++;annualDataV85=null;annualPageV85=0;window.maintenancePpt?.close();reportRevision++;timeRevisionV58++;timeSnapshotV58=null;reportSession="";loader=null;state.orders=[];state.machineCategory="all";state.machine="";state.machinePage=0;state.loaded=false;state.error="";state.busy=false;state.timeBusy=false;state.timeError="";render();},
  open(options){
   let token="";try{token=reportToken()}catch(_){}
   if(!token){this.clear();make();state.error="請重新登入維修工作台";render();return}
