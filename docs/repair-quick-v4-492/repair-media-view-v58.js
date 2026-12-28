@@ -291,9 +291,8 @@ async function load(){
       const im=make("img");im.decoding="async";im.referrerPolicy="no-referrer";im.alt="";im.hidden=true;im.style.cssText="width:100%;height:100%;object-fit:cover;position:absolute;inset:0";tile.append(note,im);b.appendChild(tile);
       const alive=()=>validContext(g,order,token)&&!signal.aborted;
       const failed=()=>{if(alive()){im.hidden=true;note.hidden=false;note.textContent="點擊查看照片";}};
-      const original=()=>{photoSource(file,order,token,g,signal).then(src=>{if(alive()){im.onerror=failed;im.src=src;}}).catch(failed);};
       im.onload=()=>{if(alive()){im.hidden=false;note.hidden=true;}};
-      const thumb=previewUrl(file);if(thumb){im.onerror=original;im.src=thumb;}else if(!["image/heic","image/heif"].includes(file.mime))original();else failed();
+      const thumb=previewUrl(file);if(thumb){im.onerror=failed;im.src=thumb;}else failed();
     }
     if(label==="影片"){const frame=make("div");frame.style.cssText="position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;border-radius:7px;background:#162b3b;display:grid;place-items:center";const im=make("img");im.alt="";im.dataset.videoPoster=photoCacheKey(file);im.style.cssText="width:100%;height:100%;object-fit:contain;position:absolute;inset:0";const poster=previewUrl(file);if(poster){im.src=poster;im.hidden=false;}else{im.hidden=true;const fallback=make("span","影片");fallback.dataset.posterPlaceholder="1";fallback.style.cssText="position:absolute;bottom:8px;left:8px;color:#d5e5ed;font-size:12px";frame.appendChild(fallback);}frame.appendChild(im);const play=make("span","▶");play.setAttribute("aria-hidden","true");play.style.cssText="position:relative;display:grid;place-items:center;width:48px;height:48px;border-radius:50%;background:#132735c9;border:1px solid #ffffff80;color:white;font-size:23px;padding-left:3px;box-sizing:border-box";frame.appendChild(play);b.appendChild(frame);}
     if(label==="影片"){b.style.justifyContent="center";b.style.textAlign="center";b.style.paddingBlock="10px";b.style.lineHeight="1.35";}
@@ -301,7 +300,7 @@ async function load(){
     if(label==="影片"){caption.style.cssText="display:block;line-height:1.35;margin:0;padding:0;text-align:center";}
     b.appendChild(caption);
     if(label==="照片"){b.onclick=()=>openGallery(group,i,order,token,g,b);row.appendChild(b);}
-    else{const wrap=make("div"),host=make("div");wrap.style.cssText="min-width:0;width:100%;box-sizing:border-box;border:1px solid #b7cfe0;border-radius:9px;padding:7px;background:#fff";b.style.width="100%";b.style.border="0";b.style.padding="0";host.hidden=true;host.style.cssText="min-width:0;box-sizing:border-box;width:100%;padding:0;background:#fff";b.setAttribute("aria-expanded","false");wrap.append(b,host);row.appendChild(wrap);const card={host,trigger:b,label:kind+" "+(i+1),key:photoCacheKey(file)};b.onclick=()=>view(file,order,token,g,false,card);if(file.mime==="video/mp4"&&!previewUrl(file)&&posterJobs.length<4)posterJobs.push(file);}
+    else{const wrap=make("div"),host=make("div");wrap.style.cssText="min-width:0;width:100%;box-sizing:border-box;border:1px solid #b7cfe0;border-radius:9px;padding:7px;background:#fff";b.style.width="100%";b.style.border="0";b.style.padding="0";host.hidden=true;host.style.cssText="min-width:0;box-sizing:border-box;width:100%;padding:0;background:#fff";b.setAttribute("aria-expanded","false");wrap.append(b,host);row.appendChild(wrap);const card={host,trigger:b,label:kind+" "+(i+1),key:photoCacheKey(file)};b.onclick=()=>view(file,order,token,g,false,card);/* V84: no speculative video range downloads; playback remains on demand. */}
    });grid.appendChild(row);
   }
   // Bound automatic poster traffic to four small ranges, sequentially.

@@ -1430,10 +1430,12 @@ async function loadLiveOrders(renderList=true){
   if(renderList)renderRepairOrders();
 }
 
+let repairBackgroundReadV84_=null;
 async function refreshLiveOrdersInBackground_(force=false){
   if(!SYNC_API_URL)return;
   if(!force && LIVE_ORDERS_LAST_SYNC && (Date.now()-LIVE_ORDERS_LAST_SYNC)<30000)return;
-
+  if(!force && repairBackgroundReadV84_)return repairBackgroundReadV84_;
+  const task=(async()=>{
   try{
     await loadLiveOrders(false);
     el("repairListSyncWarning").hidden=true;
@@ -1445,6 +1447,9 @@ async function refreshLiveOrdersInBackground_(force=false){
     warning.textContent=LIVE_ORDERS.length?"工單更新失敗，目前顯示先前資料，請按更新重試。":"目前無法取得工單資料，請按更新重試。";
     warning.hidden=false;
   }
+  })();
+  repairBackgroundReadV84_=task;
+  try{return await task;}finally{if(repairBackgroundReadV84_===task)repairBackgroundReadV84_=null;}
 }
 async function syncPost_(payload){
   if(!SYNC_API_URL) return false;
@@ -2399,9 +2404,11 @@ function repairDoneV53_(order,closed=false){
   receipt.textContent="✓ "+label+"\n"+order.no;
   toast.appendChild(receipt);
   document.body.appendChild(toast);
-  setTimeout(()=>{toast.remove();if(repairState.order===order&&!el("repairDetailCard").classList.contains("hidden")&&!repairRelayPending_(order)&&msg.textContent==="✅ "+label+"｜"+order.no)el("repairBack").click();},1500);
+  setTimeout(()=>{toast.remove();if(repairState.order===order&&!el("repairDetailCard").classList.contains("hidden")&&!repairRelayPending_(order)&&msg.textContent==="✅ "+label+"｜"+order.no)el("repairBack").click();},600);
 }
+let repairSaveBusyV84_=false;
 el("saveRepairBtn").onclick=async()=>{
+  if(repairSaveBusyV84_)return;
   const s=repairState.store;if(!s)return;
   const savedOrder=repairState.order;
   const capacity=attachmentSubmitErrorV73_("repair");if(capacity){alert(capacity);return;}
@@ -2421,6 +2428,12 @@ el("saveRepairBtn").onclick=async()=>{
   renderTimeline();
 
   el("saveRepairMsg").classList.remove("hidden");
+  repairSaveBusyV84_=true;
+  const saveButtonV84=el("saveRepairBtn");
+  const saveLabelV84=saveButtonV84.textContent;
+  saveButtonV84.disabled=true;
+  saveButtonV84.textContent="儲存中…";
+  el("saveRepairMsg").textContent="正在儲存維修資料…";
 
   try{
     if(relayEnabled_()&&repairRelayPending_(repairState.order)){el("retryRepairRelayBtn").hidden=false;throw Error("請先重試前一筆維修附件歸檔");}
@@ -2470,6 +2483,10 @@ el("saveRepairBtn").onclick=async()=>{
   }catch(err){
     el("saveRepairMsg").textContent="⚠️ 維修資料可能已儲存，但照片／同步有項目失敗";
     alert("儲存處理失敗："+err.message);
+  }finally{
+    repairSaveBusyV84_=false;
+    saveButtonV84.disabled=false;
+    saveButtonV84.textContent=saveLabelV84;
   }
 };
 
@@ -3260,7 +3277,7 @@ el("submitBtn").onclick=async()=>{
       setTimeout(()=>{
         if(!reportProcessing&&!pendingReportMediaRetry&&!el("success").classList.contains("hidden")&&el("orderNo").textContent===completedNo&&["done","queued"].includes(el("successText").dataset.receipt))
           el("successHomeBtn").click();
-      },1500);
+      },600);
     }
   }catch(err){
     reportProcessing=false;
@@ -3419,7 +3436,7 @@ document.addEventListener("click",function(ev){
 // Reset clears selection only after the existing receipt flow permits leaving.
 })();
 </script>
-<script src="./repair-media-view-v58.js?v=20261207-v66-early-poster" defer></script>
+<script src="./repair-media-view-v58.js?v=20261228-v84-on-demand" defer></script>
 <script src="./repair-deeplink-v58.js?v=20261206-v58-compat" defer></script>
 <script src="./v10_version_gate.js?v=20261214-v81-close-feedback" defer></script>
 <script src="./repair-drive-bridge.js?v=20261211-v73-multiple-attachments" defer></script>
