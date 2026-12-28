@@ -578,11 +578,19 @@ async function readReportSnapshot(action,requestId,token,valid,deadline,validate
  throw Error("資料查詢逾時");
 }
 function reportRequestId(){if(!globalThis.crypto?.getRandomValues)throw Error("瀏覽器不支援安全查詢");return Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,"0")).join("");}
-async function loadHistory(token,valid){
+async function loadHistoryOnceV84_(token,valid){
  const requestId=reportRequestId(),deadline=Date.now()+35000;
  await prepareReportRequest("prepareMonthlyHistoryV1",requestId,token,{},valid,deadline);
  const result=await readReportSnapshot("monthlyHistoryResultV1",requestId,token,valid,deadline,m=>{if(m.spreadsheetId!==EXPECTED_SPREADSHEET_ID)throw Error("歷史資料來源錯誤")},"orders");
  return result.rows;
+}
+async function loadHistory(token,valid){
+ try{return await loadHistoryOnceV84_(token,valid);}
+ catch(e){
+  reportGuard(token,valid);
+  if(!/無法連線同步 API|同步逾時|資料查詢逾時/.test(String(e?.message||e)))throw e;
+  return await loadHistoryOnceV84_(token,valid);
+ }
 }
 async function loadTimeSnapshotV58(token,month,valid){
  const requestId=reportRequestId(),deadline=Date.now()+25000;
@@ -628,7 +636,7 @@ async function reload(){
   const [live,history]=await reportDeadline(Promise.all([
    livePromise.then(rows=>{liveDone=true;progress();return rows}).catch(e=>{throw Error("正式工單："+String(e?.message||e))}),
    loadHistory(token,valid).then(rows=>{historyDone=true;progress();return rows}).catch(e=>{throw Error("歷史封存："+String(e?.message||e))})
-  ]),36000,"月報同步逾時，請按更新資料重試");
+   ]),73000,"月報同步逾時，請按更新資料重試");
   reportGuard(token,valid);
   state.orders=mergeReportOrders(live,history);state.loaded=true;state.syncedAt=Date.now();state.error="";success=true;
  }catch(err){if(valid())state.error=String(err?.message||err||"同步失敗");}
