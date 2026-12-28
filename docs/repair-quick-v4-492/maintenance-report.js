@@ -626,8 +626,8 @@ async function reload(){
   let liveDone=false,historyDone=false;
   const progress=()=>{if(!valid())return;state.loadStage=liveDone?"正式工單已取得，正在核對歷史封存…":historyDone?"歷史封存已取得，正在讀取正式工單…":"正在讀取正式工單及歷史封存…";render()};
   const [live,history]=await reportDeadline(Promise.all([
-   livePromise.then(rows=>{liveDone=true;progress();return rows}),
-   loadHistory(token,valid).then(rows=>{historyDone=true;progress();return rows})
+   livePromise.then(rows=>{liveDone=true;progress();return rows}).catch(e=>{throw Error("正式工單："+String(e?.message||e))}),
+   loadHistory(token,valid).then(rows=>{historyDone=true;progress();return rows}).catch(e=>{throw Error("歷史封存："+String(e?.message||e))})
   ]),36000,"月報同步逾時，請按更新資料重試");
   reportGuard(token,valid);
   state.orders=mergeReportOrders(live,history);state.loaded=true;state.syncedAt=Date.now();state.error="";success=true;
