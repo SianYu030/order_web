@@ -556,7 +556,7 @@ async function readReportPart(action,params,token,valid,deadline){
  // History receipts are consumed on first successful server read. Use the existing
  // supported single-response reader rather than automatically requesting the
  // same part through a second transport after a failed response.
- const read=action==="monthlyHistoryResultV1"?repairLegacyJsonp_:jsonp_;
+ const read=jsonp_;
  const result=await reportDeadline(read(action,params,Math.min(12000,left)),left,"資料查詢逾時");
  reportGuard(token,valid);return result;
 }
