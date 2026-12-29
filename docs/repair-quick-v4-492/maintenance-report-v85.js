@@ -569,15 +569,28 @@ function annualDetailsV85(m,t){
  return '<div class="mr-kpis">'+kpi("已取得停機時間",t.down,"","red",t.note)+kpi("已取得實際維修",t.work,"","purple",t.note)+kpi("原登錄維修工時",t.old,"","purple",t.oldNote)+'</div><div class="mr-panel"><h3>年度計時資料</h3><button type="button" id="mrAnnualTime" '+(t.a?.busy?"disabled":"")+'>'+(t.a?.busy?"讀取中…":"讀取年度計時")+'</button>'+table(["月份","設備停機","實際維修","資料狀態"],t.months.map(x=>[x.month,x.summary&&(x.summary.complete||x.summary.rows.length)?timeHoursV58(x.summary.productionMs):"未取得",x.summary&&(x.summary.complete||x.summary.rows.length)?timeHoursV58(x.summary.workMs):"未取得",x.error||(x.summary.complete?"完整":"部分區段")]))+'</div><article class="mr-list"><h3>年度完整工單明細（'+t.rows.length+' 件）</h3>'+table(annualHeadersV85,t.rows.slice(annualPageV85*20,annualPageV85*20+20))+'<div class="mr-pager"><button id="mrAnnualPrev" '+(annualPageV85===0?"disabled":"")+'>上一頁</button><span>'+ (annualPageV85+1)+' / '+pages+'</span><button id="mrAnnualNext" '+(annualPageV85>=pages-1?"disabled":"")+'>下一頁</button></div><p>計時按年度內已取得區段統計，原登錄工時另列，不重複加總。</p></article>';
 }
 async function exportAnnualV85(format){
- if(annualExportV85||!state.loaded||state.error||state.busy||annualTimeV85()?.busy)return;
+ if(annualExportV85||!state.loaded||state.error||state.busy||!annualTimeV85()||annualTimeV85().busy)return;
  const token=reportToken(),revision=reportRevision;if(!token)return;
  const m=annualModelV85(state.orders,state.year,state.dept,()=>true),t=annualTimeModelV85(m),n=m.regular.length;
  const sections=[{shortTitle:"年度完整工單明細",headers:annualHeadersV85,rows:t.rows,ratios:[.12,.09,.06,.12,.07,.19,.08,.09,.09,.09],color:"#145ca7",note:t.note+"；原登錄工時另列。"}, {shortTitle:"年度計時資料",headers:["月份","停機","維修","狀態"],rows:t.months.map(x=>[x.month,x.summary&&(x.summary.complete||x.summary.rows.length)?timeHoursV58(x.summary.productionMs):"未取得",x.summary&&(x.summary.complete||x.summary.rows.length)?timeHoursV58(x.summary.workMs):"未取得",x.error||(x.summary.complete?"完整":"部分區段")]),ratios:[.2,.2,.2,.4],color:"#145ca7",note:t.note}];
+ for(const [shortTitle,headers,rows] of annualAnalysisV86(m,t).sections)sections.push({shortTitle,headers,rows,ratios:headers.map(()=>1/headers.length),color:"#145ca7",note:"依報修年度及目前工單狀態；原登錄工時非實際計時。"});
  const top=rankMachinesByDept(m.regular);
  const model={title:state.year+"年 設備維修年報",scope:state.dept,fileName:state.year+"_設備維修年報_"+state.dept,stamp:new Date(state.syncedAt).toLocaleString("zh-TW",{timeZone:"Asia/Taipei"}),kpis:[["報修總數",n+" 件","依報修年度"],["已完成",m.done.length+" 件","目前狀態"],["未完成",(n-m.done.length)+" 件","目前狀態"],["完成率",n?(100*m.done.length/n).toFixed(1)+"%":"不適用","依報修年度"],["已取得停機",t.down,t.note],["已取得維修",t.work,t.note],["特殊作業",m.special.length+" 件","另列"],["原登錄工時",t.old,t.oldNote]],depts:countsBy(m.regular,"dept"),types:countsBy(m.regular,"type"),top:top.slice(0,5),topTotal:top.length,topNote:machineCountNote(top).replace("本月","本年度"),trend:m.trend.map((v,i)=>[(i+1)+"月",v]),specialSummary:specialDeptSummary(m.special),sections};
  annualExportV85=true;try{if(!window.maintenancePpt)throw Error("匯出模組未載入");await window.maintenancePpt.open(model,()=>reportToken()===token&&reportRevision===revision,format);}catch(e){alert(e.message||"匯出失敗");}finally{annualExportV85=false;}
 }
 
+function annualAnalysisV86(m,t){
+ const table=(headers,rows)=>'<div class="mr-tablescroll"><table><thead><tr>'+headers.map(v=>'<th>'+esc(v)+'</th>').join("")+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(v=>'<td>'+esc(v)+'</td>').join("")+'</tr>').join("")+'</tbody></table></div>';
+ const sections=[
+ ["全年月份統計",["月份","報修件數","目前已完成","目前未完成","計時狀態"],m.trend.map((n,i)=>{const month=state.year+"-"+String(i+1).padStart(2,"0"),d=m.done.filter(o=>orderMonth(o)===month).length,x=t.months.find(x=>x.month===month);return [month,month>monthNow()?"尚未到期":n,month>monthNow()?"—":d,month>monthNow()?"—":n-d,x?.summary?(x.summary.complete?"完整":"部分"):month>monthNow()?"尚未到期":"未取得"]})],
+ ["廠區年度比較",["廠區","報修","目前已完成","原登錄工時"],countsBy(m.regular,"dept").map(([d,n])=>{const rows=m.regular.filter(o=>reportDept(o)===d),w=originalWorkV72_(rows);return [d,n,rows.filter(isDone).length,w.known?timeHoursV58(w.ms)+"（"+w.known+"/"+n+"筆）":"未登錄"]})],
+ ["維修分類統計",["分類","件數"],countsBy(m.regular,"classification")],
+ ["設備維修次數排行",["廠區","設備","維修件數"],rankMachinesByDept(m.regular).map(x=>[x.dept,x.machine,x.count])],
+ ["機修人員工單統計",["處理人","件數"],countsBy(m.regular,"technician")],
+ ["目前未完成工單",["工單","廠區","設備","狀態"],m.regular.filter(o=>!isDone(o)).map(o=>[o.no,reportDept(o),displayMachine(o),o.status||"未登錄"])]
+ ];
+ return {sections,html:sections.map(([name,h,r])=>'<div class="mr-panel"><h3>'+esc(name)+'</h3>'+table(h,r)+'</div>').join("")};
+}
 function renderAnnualV85(){
  const el=$("mrAnnual"),years=Array.from(new Set([monthNow().slice(0,4),state.year,...state.orders.map(o=>orderMonth(o).slice(0,4)).filter(y=>/^20\d{2}$/.test(y))])).sort().reverse();
  const m=annualModelV85(state.orders,state.year,state.dept,()=>true);
@@ -586,8 +599,9 @@ function renderAnnualV85(){
  const n=m.regular.length;
  el.insertAdjacentHTML("beforeend",'<div class="mr-kpis">'+kpi("年度設備維修",n,"件","blue","依報修年度")+kpi("已完成",m.done.length,"件","green","目前狀態")+kpi("未完成",n-m.done.length,"件","orange","目前狀態")+kpi("完成率",n?(100*m.done.length/n).toFixed(1):"不適用",n?"%":"","teal","依報修年度")+kpi("通報停機",m.regular.filter(o=>String(o.stop||"").trim()==="是").length,"件","red","非停機時數")+kpi("特殊作業",m.special.length,"件","special","另列統計")+'</div><div class="mr-panel"><h3>全年每月維修件數</h3><div style="display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px">'+m.trend.map((v,i)=>'<div style="text-align:center;padding:8px;background:#edf4fc">'+(i+1)+'月<br><strong>'+v+'</strong></div>').join("")+'</div></div><div class="mr-panels"><div class="mr-panel"><h3>各廠區維修件數</h3>'+panelBars(m.regular)+'</div><div class="mr-panel"><h3>維修類型</h3>'+panelDonut(m.regular)+'</div><div class="mr-panel"><h3>設備維修件數</h3>'+panelTop(m.regular).replaceAll("本月","本年度")+'</div></div>');
  }
- if(state.loaded&&!state.error&&!state.busy){const t=annualTimeModelV85(m);el.insertAdjacentHTML("beforeend",'<div class="mr-control"><button id="mrAnnualPpt" '+(t.a?.busy?"disabled":"")+'>匯出 PPT</button><button id="mrAnnualPng" '+(t.a?.busy?"disabled":"")+'>匯出 PNG（4K）</button></div>'+annualDetailsV85(m,t));$("mrAnnualTime").onclick=loadAnnualTimeV85;$("mrAnnualPrev").onclick=()=>{annualPageV85--;render()};$("mrAnnualNext").onclick=()=>{annualPageV85++;render()};$("mrAnnualPpt").onclick=()=>exportAnnualV85("pptx");$("mrAnnualPng").onclick=()=>exportAnnualV85("png");}
+ if(state.loaded&&!state.error&&!state.busy){const t=annualTimeModelV85(m);el.insertAdjacentHTML("beforeend",'<div class="mr-control"><button id="mrAnnualPpt" '+(!t.a||t.a.busy?"disabled":"")+'>匯出 PPT</button><button id="mrAnnualPng" '+(!t.a||t.a.busy?"disabled":"")+'>匯出 PNG（4K）</button></div>'+annualAnalysisV86(m,t).html+annualDetailsV85(m,t));$("mrAnnualTime").onclick=loadAnnualTimeV85;$("mrAnnualPrev").onclick=()=>{annualPageV85--;render()};$("mrAnnualNext").onclick=()=>{annualPageV85++;render()};$("mrAnnualPpt").onclick=()=>exportAnnualV85("pptx");$("mrAnnualPng").onclick=()=>exportAnnualV85("png");}
  $("mrYear").onchange=e=>{annualRunV85++;annualDataV85=null;annualPageV85=0;state.year=e.target.value;render()};$("mrYearDept").onchange=e=>{annualPageV85=0;state.dept=e.target.value;state.machine="";state.machineCategory="all";render()};$("mrYearReload").onclick=()=>state.busy?cancelReportReloadV71_():reload();
+ if(state.loaded&&!state.error&&!state.busy&&!annualTimeV85()){const year=state.year,rev=reportRevision;Promise.resolve().then(()=>{if(state.reportMode==="year"&&state.year===year&&reportRevision===rev&&!annualTimeV85()&&state.loaded&&!state.error&&!state.busy&&reportToken())loadAnnualTimeV85();});}
 }
 function make(){
  if(initialised)return;
