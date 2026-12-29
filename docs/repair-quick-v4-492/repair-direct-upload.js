@@ -159,7 +159,10 @@
   // V55: optional private pre-upload of immutable files. A failed draft
   // never blocks the audited normal upload or causes a false success.
   const draftFilesV55=new WeakMap(),draftActiveV55=new Set();
-  let draftTailV55=Promise.resolve(),videoTailV56=Promise.resolve();const draftResumeV56=new Map();
+  const linkV91=window.navigator?.connection;
+  const parallelV91=!linkV91?.saveData && (!linkV91?.effectiveType || linkV91.effectiveType==='4g');
+  const lanesV91=[Promise.resolve(),Promise.resolve()];
+  const pendingV91=[0,0];const draftResumeV56=new Map();
   function draftMimeV55(file){
     const mime=String(file.type||'').toLowerCase().split(';')[0];
     return ['image/jpeg','image/png','image/webp','image/heic','image/heif','video/mp4','video/quicktime','video/x-m4v','video/3gpp','video/webm','video/x-matroska'].includes(mime)?mime:'';
@@ -169,7 +172,10 @@
     for(const file of list||[]){
       const mime=draftMimeV55(file);const large=mime.startsWith('video/')&&file.size>15*MB;if(!mime||!file.size||file.size>(large?50:15)*MB||draftFilesV55.has(file)||draftActiveV55.size>=13)continue;
       const entry={id:uuid(),ready:false,controller:new AbortController()};draftFilesV55.set(file,entry);draftActiveV55.add(entry);
-      const task=(large?videoTailV56:draftTailV55).then(async()=>{
+      // Keep videos serial. Allow photos on the second lane when bandwidth permits.
+      const lane=parallelV91 && (mime.startsWith('video/') || pendingV91[0]>pendingV91[1]) ? 1 : 0;
+      pendingV91[lane]++;
+      const task=lanesV91[lane].then(async()=>{
         if(entry.controller.signal.aborted)return;
         const health=await fastNewReady_();if(!health.ready||!health.draft||(large&&!health.videoDraft)||entry.controller.signal.aborted)return;
         const digest=await window.repairFastIntakeV1.hashFile(file);
@@ -180,8 +186,8 @@
           const r=await fetch(FAST_API+'?op=draftUploadV55',{method:'POST',credentials:'omit',cache:'no-store',redirect:'error',signal:entry.controller.signal,headers:{'Content-Type':'application/octet-stream','X-MR-Draft':entry.id,'X-MR-Guest':guestSecret,'X-MR-SHA':digest,'X-MR-Mime':mime,'X-MR-Size':String(file.size)},body:file});
           const v=await r.json();entry.ready=r.ok&&v.ok===true&&v.verified===true&&v.draftId===entry.id&&v.sha256===digest&&v.size===file.size&&v.mime===mime;
         }finally{clearTimeout(timeout)}
-      }).catch(()=>{}).finally(()=>draftActiveV55.delete(entry));
-      entry.promise=task;if(large)videoTailV56=task;else draftTailV55=task;
+      }).catch(()=>{}).finally(()=>{pendingV91[lane]--;draftActiveV55.delete(entry)});
+      entry.promise=task;lanesV91[lane]=task;
     }
   }
   async function takeDraftV55(file){
