@@ -2245,12 +2245,12 @@ function applyRepairStatus(v,detail){
 function renderWork(){
   const s=repairState.store;if(!s)return;
   let m=s.workMinutes;if(s.activeStart)m+=workMinutesBetween(s.activeStart,new Date());
-  el("repairWork").textContent=Math.floor(m/60)+"時"+String(m%60).padStart(2,"0")+"分";
+  const value=Math.floor(m/60)+"時"+String(m%60).padStart(2,"0")+"分";if(el("repairWork").textContent!==value)el("repairWork").textContent=value;
 }
 // 維修進行中時每秒更新一次畫面上的累計工時。
 setInterval(()=>{
   const s=repairState.store;
-  if(s && s.activeStart && !el("repairDetailCard").classList.contains("hidden")){
+  if(!document.hidden && s && s.activeStart && !el("repairDetailCard").classList.contains("hidden")){
     renderWork();
   }
 },1000);
@@ -2646,16 +2646,27 @@ function attachmentSubmitErrorV73_(prefix){
 }
 function releasePhotoPreviewV73_(box){box.querySelectorAll("img[data-preview-url]").forEach(img=>URL.revokeObjectURL(img.dataset.previewUrl));}
 function renderAccumulatedPhotos_(files,previewId,countId,label){
- const box=el(previewId),count=el(countId);releasePhotoPreviewV73_(box);box.replaceChildren();
- if(!files.length){box.classList.remove("show");if(count)count.textContent="目前尚未選擇"+label+"。";return;}
+ const box=el(previewId),count=el(countId);
+ const reusable=new Map();
+ for(const item of Array.from(box.children)){
+   if(item._previewFileV91){const list=reusable.get(item._previewFileV91)||[];list.push(item);reusable.set(item._previewFileV91,list);}
+   else{releasePhotoPreviewV73_(item);item.remove();}
+ }
  files.forEach((f,i)=>{
-  const item=document.createElement("div");item.style.cssText="min-width:0;position:relative";
-  const img=document.createElement("img");img.alt=label+" "+(i+1);img.loading="lazy";img.dataset.previewUrl=URL.createObjectURL(f);img.src=img.dataset.previewUrl;
-  const remove=document.createElement("button");remove.type="button";remove.className="smallbtn";remove.textContent="移除 "+(i+1);remove.style.cssText="width:100%;min-height:34px;padding:4px;font-size:13px";
-  remove.addEventListener("click",()=>{if((label==="報修照片"&&reportProcessing)||(label==="維修照片"&&repairState.order&&repairRelayPending_(repairState.order)))return;window.repairDraftV55?.cancel([f]);files.splice(i,1);renderAccumulatedPhotos_(files,previewId,countId,label);});
-  item.append(img,remove);box.appendChild(item);
+  const list=reusable.get(f);let item=list?.shift();
+  if(!item){
+   item=document.createElement("div");item.style.cssText="min-width:0;position:relative";item._previewFileV91=f;
+   const img=document.createElement("img");img.loading="lazy";img.decoding="async";img.dataset.previewUrl=URL.createObjectURL(f);img.src=img.dataset.previewUrl;
+   const remove=document.createElement("button");remove.type="button";remove.className="smallbtn";remove.style.cssText="width:100%;min-height:34px;padding:4px;font-size:13px";
+   remove.addEventListener("click",()=>{if((label==="報修照片"&&reportProcessing)||(label==="維修照片"&&(repairSaveBusyV84_||repairState.order&&repairRelayPending_(repairState.order))))return;const index=Array.from(box.children).indexOf(item);if(index<0||files[index]!==f)return;window.repairDraftV55?.cancel([f]);files.splice(index,1);renderAccumulatedPhotos_(files,previewId,countId,label);});
+   item.append(img,remove);
+  }
+  item.firstChild.alt=label+" "+(i+1);item.lastChild.textContent="移除 "+(i+1);
+  if(box.children[i]!==item)box.insertBefore(item,box.children[i]||null);
  });
- box.classList.add("show");if(count)count.textContent="目前共 "+files.length+" 張"+label+"；可再選取或拍攝。";
+ for(const list of reusable.values())for(const item of list){releasePhotoPreviewV73_(item);item.remove();}
+ box.classList.toggle("show",files.length>0);
+ if(count)count.textContent=files.length?"目前共 "+files.length+" 張"+label+"；可再選取或拍攝。":"目前尚未選擇"+label+"。";
 }
 function addPhotoSelection_(inputId,target,previewId,countId,label){
  const input=el(inputId),added=[...(input?.files||[])];input.value="";
@@ -3389,7 +3400,7 @@ function show(state){
  entries.forEach((entry,i)=>{const btn=document.createElement("button");btn.type="button";btn.className="smallbtn";btn.textContent="影片 "+(i+1)+"｜"+mb(entry.file.size);btn.setAttribute("aria-pressed",String(i===state.active));if(i===state.active)btn.style.cssText="background:#18384c;color:white";btn.addEventListener("click",()=>{state.active=i;show(state);});list.appendChild(btn);});
  view.appendChild(list);const entry=entries[state.active];
  function info(){if(entries[state.active]!==entry)return;const video=entry.video,w=video?.videoWidth,h=video?.videoHeight,d=video?.duration;detail.textContent="已選取 "+entries.length+" 部影片｜目前第 "+(state.active+1)+" 部｜"+entry.file.name+"（"+mb(entry.file.size)+"）"+(w&&h?"｜"+w+" × "+h:"")+(Number.isFinite(d)&&d>0?"｜"+d.toFixed(1)+" 秒｜平均 "+(entry.file.size*8/d/1000000).toFixed(1)+" Mbps":"")+(w&&h&&(Math.min(w,h)<1080||Math.max(w,h)<1920)?"｜未達 1080p，可從相簿選原檔":"");}
- if(!entry.video){const video=document.createElement("video");video.controls=true;video.playsInline=true;video.preload="metadata";if(entry.poster)video.poster=entry.poster;video.src=entry.url;entry.video=video;}
+ if(!entry.video){const video=document.createElement("video");video.controls=true;video.playsInline=true;video.preload="none";if(entry.poster)video.poster=entry.poster;video.src=entry.url;entry.video=video;}
  const video=entry.video;video.controls=true;video.playsInline=true;video.style.cssText="width:100%;max-height:420px;object-fit:contain;background:#132938;border-radius:8px";
  video.onloadedmetadata=info;video.ondurationchange=info;info();view.appendChild(video);
 }
