@@ -1,7 +1,7 @@
 /* V78: complete order details and compact shared statistics slides; PNG remains overview. */
 (function(){
 "use strict";
-const W=1920,H=1080,S=2, M=36, INK="#173b5a", BLUE="#145ca7", MUTED="#526c82", LINE="#d6e3ef";
+const W=1920,S=2;let H=1080;const M=36, INK="#173b5a", BLUE="#145ca7", MUTED="#526c82", LINE="#d6e3ef";
 const palette=["#146bd2","#20a5df","#39a574","#f5a623","#9e72dd","#8d9aa9"];
 const tones=[["#e5f1fd","#145da8"],["#e2f5e8","#1b714c"],["#fff3df","#a3590d"],["#ffeded","#bc3f3f"],["#f1ecfa","#6844a0"],["#e2f7f2","#13776e"],["#fff8e8","#986014"],["#ffeded","#bc3f3f"]];
 const string=v=>v==null||v===""?"未登錄":String(v);
@@ -233,7 +233,7 @@ function renderCompactStats(c,m,blocks,page,total){
 const xml=s=>'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'+s;
 const P="http://schemas.openxmlformats.org/presentationml/2006/main", A="http://schemas.openxmlformats.org/drawingml/2006/main", R="http://schemas.openxmlformats.org/officeDocument/2006/relationships", PK="http://schemas.openxmlformats.org/package/2006/relationships", CT="http://schemas.openxmlformats.org/package/2006/content-types";
 const ns=' xmlns:a="'+A+'" xmlns:r="'+R+'" xmlns:p="'+P+'"';
-const cx=12192000,cy=6858000;
+let cx=12192000,cy=6858000;
 const rels=arr=>xml('<Relationships xmlns="'+PK+'">'+arr.map(([id,type,target])=>'<Relationship Id="'+id+'" Type="'+R+'/'+type+'" Target="'+target+'"/>').join("")+'</Relationships>');
 const group='<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>';
 const clrMap='<p:clrMap accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" bg1="lt1" bg2="lt2" folHlink="folHlink" hlink="hlink" tx1="dk1" tx2="dk2"/>';
@@ -243,7 +243,7 @@ function deckEntries(images){
  const overrides=[["/ppt/presentation.xml","presentation.main"],["/ppt/slideMasters/slideMaster1.xml","slideMaster"],["/ppt/slideLayouts/slideLayout1.xml","slideLayout"]].concat(images.map((_,i)=>["/ppt/slides/slide"+(i+1)+".xml","slide"]));
  put("[Content_Types].xml",xml('<Types xmlns="'+CT+'"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Override PartName="/ppt/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/>'+overrides.map(([p,t])=>'<Override PartName="'+p+'" ContentType="application/vnd.openxmlformats-officedocument.presentationml.'+t+'+xml"/>').join("")+'</Types>'));
  put("_rels/.rels",rels([["rId1","officeDocument","ppt/presentation.xml"]]));
- put("ppt/presentation.xml",xml('<p:presentation'+ns+'><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst><p:sldIdLst>'+images.map((_,i)=>'<p:sldId id="'+(256+i)+'" r:id="rId'+(i+2)+'"/>').join("")+'</p:sldIdLst><p:sldSz cx="'+cx+'" cy="'+cy+'" type="screen16x9"/><p:notesSz cx="6858000" cy="9144000"/><p:defaultTextStyle/></p:presentation>'));
+ put("ppt/presentation.xml",xml('<p:presentation'+ns+'><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst><p:sldIdLst>'+images.map((_,i)=>'<p:sldId id="'+(256+i)+'" r:id="rId'+(i+2)+'"/>').join("")+'</p:sldIdLst><p:sldSz cx="'+cx+'" cy="'+cy+'" type="custom"/><p:notesSz cx="6858000" cy="9144000"/><p:defaultTextStyle/></p:presentation>'));
  put("ppt/_rels/presentation.xml.rels",rels([["rId1","slideMaster","slideMasters/slideMaster1.xml"],...images.map((_,i)=>["rId"+(i+2),"slide","slides/slide"+(i+1)+".xml"])]));
  put("ppt/slideMasters/slideMaster1.xml",xml('<p:sldMaster'+ns+'><p:cSld><p:spTree>'+group+'</p:spTree></p:cSld>'+clrMap+'<p:sldLayoutIdLst><p:sldLayoutId id="2147483649" r:id="rId1"/></p:sldLayoutIdLst><p:txStyles><p:titleStyle/><p:bodyStyle/><p:otherStyle/></p:txStyles></p:sldMaster>'));
  put("ppt/slideMasters/_rels/slideMaster1.xml.rels",rels([["rId1","slideLayout","../slideLayouts/slideLayout1.xml"],["rId2","theme","../theme/theme1.xml"]]));
@@ -286,13 +286,13 @@ async function open(m,authorized,format="pptx"){
  if(!["pptx","png"].includes(format))throw Error("不支援的匯出格式");
  if(!authorized())throw Error("請先重新登入維修工作台");
  if(active)throw Error("正在匯出，請勿重複操作");
- const session={cancelled:false};active=session;
+ const session={cancelled:false};active=session;const a4=m.paper==="A4";H=a4?1357.5:1080;cx=a4?10692000:12192000;cy=a4?7560000:6858000;
  const check=()=>{if(session.cancelled||!authorized())throw Error("已取消匯出或登入失效")};
  let canvas;
  try{
   if(document.fonts?.ready)await document.fonts.ready;check();
   canvas=summary(m,format==="pptx");const image=await png(canvas);check();
-  if(format==="png"){download(image,m.fileName+"_總覽_16x9.png");return}
+  if(format==="png"&&!a4){download(image,m.fileName+"_總覽_16x9.png");return}
   const images=[new Uint8Array(await image.arrayBuffer())];check();
   canvas.width=1;canvas.height=1;
   const detailSections=[...m.sections].sort((a,b)=>Number(b.shortTitle==="本月設備維修工單完整明細")-Number(a.shortTitle==="本月設備維修工單完整明細"));
@@ -315,8 +315,8 @@ async function open(m,authorized,format="pptx"){
   }
   let statFrame=makeCanvas();canvas=statFrame.canvas;const statPages=compactStatPages(statFrame.c,detailSections.filter(s=>compactStatsTitles.has(s.shortTitle)));canvas.width=1;canvas.height=1;
   for(const [i,blocks] of statPages.entries()){check();statFrame=makeCanvas();canvas=statFrame.canvas;renderCompactStats(statFrame.c,m,blocks,i+1,statPages.length);const b=await png(canvas);check();images.push(new Uint8Array(await b.arrayBuffer()));canvas.width=1;canvas.height=1;}
-  check();const file=new Blob(zipParts(deckEntries(images)),{type:"application/vnd.openxmlformats-officedocument.presentationml.presentation"});
-  download(file,m.fileName+"_16x9.pptx");
+  check();if(format==="png"){const entries=images.map((data,i)=>({name:"page_"+String(i+1).padStart(3,"0")+".png",data}));download(new Blob(zipParts(entries),{type:"application/zip"}),m.fileName+"_A4_PNG.zip");return}const file=new Blob(zipParts(deckEntries(images)),{type:"application/vnd.openxmlformats-officedocument.presentationml.presentation"});
+  download(file,m.fileName+(a4?"_A4":"_16x9")+".pptx");
  }finally{if(canvas){canvas.width=1;canvas.height=1}if(active===session)active=null}
 }
 window.maintenancePpt={open,close};
