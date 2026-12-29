@@ -533,21 +533,27 @@ async function loadAnnualTimeV85(){
  const core=window.RepairTimeV58;
  render();
  try{
+ const pending=[];
  for(let i=1;i<=12;i++){
-  if(!valid())return;
   const month=year+"-"+String(i).padStart(2,"0");if(month>monthNow())break;
-  if(a.months.some(x=>x.month===month))continue;
-  try{
-   if(!core)throw Error("計時模組未載入");
-   const snap=await loadTimeSnapshotV58(token,month,valid);
-   reportGuard(token,valid);
-   const asOf=core.instant(snap.asOf);
-   if(!Number.isFinite(asOf)||asOf>Date.now()+60000||(month<monthNow()&&(!snap.frozen||asOf<core.monthBounds(month)[1])))throw Error("封存截止未確認");
-   a.months.push({month,snap,asOf});
-  }catch(e){if(!valid())return;a.months.push({month,error:String(e.message||e)});}
-  a.months.sort((a,b)=>a.month.localeCompare(b.month));
-  if(valid())render();
+  if(!a.months.some(x=>x.month===month))pending.push(month);
  }
+ async function worker(){
+  while(valid()&&pending.length){
+   const month=pending.shift();
+   try{
+    if(!core)throw Error("計時模組未載入");
+    const snap=await loadTimeSnapshotV58(token,month,valid);
+    reportGuard(token,valid);
+    const asOf=core.instant(snap.asOf);
+    if(!Number.isFinite(asOf)||asOf>Date.now()+60000||(month<monthNow()&&(!snap.frozen||asOf<core.monthBounds(month)[1])))throw Error("封存截止未確認");
+    a.months.push({month,snap,asOf});
+   }catch(e){if(!valid())return;a.months.push({month,error:String(e.message||e)});}
+   a.months.sort((a,b)=>a.month.localeCompare(b.month));
+   if(valid())render();
+  }
+ }
+ await Promise.all([worker(),worker()]);
  }finally{a.busy=false;if(valid())render();}
 }
 function annualTimeModelV85(m){
