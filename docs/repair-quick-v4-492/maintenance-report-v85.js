@@ -504,6 +504,7 @@ function applyReportTableLabels(){
  root.querySelectorAll("table").forEach(t=>{const headers=[...t.querySelectorAll("thead th")].map(th=>th.textContent.trim());if(!headers.length)return;t.classList.add("mr-responsive-table");t.querySelectorAll("tbody tr").forEach(tr=>[...tr.cells].forEach((cell,i)=>{if(headers[i])cell.dataset.label=headers[i]}));});
 }
 function applyReportView(mode){state.view=["auto","desktop","mobile"].includes(mode)?mode:"auto";root.dataset.view=state.view;root.querySelectorAll("[data-report-view]").forEach(b=>{const selected=b.dataset.reportView===state.view;b.classList.toggle("sel",selected);b.setAttribute("aria-pressed",String(selected))});try{localStorage.setItem("maintenanceReportView",state.view)}catch(_){} }
+function annualMatchV86(o){return (state.machineCategory==="all"&& !state.machine)||(!isSpecial(o)&&(state.machineCategory==="all"||machineCategory(o.machine,"",o.dept)===state.machineCategory)&&(!state.machine||machineKey(o.dept,o.machine)===state.machine));}
 function annualModelV85(orders,year,dept,match){
  const rows=orders.filter(o=>!CLOSED.has(String(o.status||"").trim())&&orderMonth(o).slice(0,4)===year&&(dept==="全部"||String(o.dept||"").trim()===dept)&&match(o));
  const regular=rows.filter(o=>!isSpecial(o)),special=rows.filter(isSpecial),done=regular.filter(isDone);
@@ -545,9 +546,9 @@ function annualTimeModelV85(m){
  for(const x of a?.months||[]){
   if(x.error){months.push({month:x.month,error:x.error});continue;}
   try{
-   const records=x.snap.records.filter(r=>(state.dept==="全部"||r.dept===state.dept)&&!special.has(JSON.stringify([r.orderNo,r.epoch||null]))&&String(r.machineKey||"").trim()!==SPECIAL).map(r=>({...r,machineKey:machineKey(r.dept,r.machineKey)}));
+   const records=x.snap.records.filter(r=>(state.dept==="全部"||r.dept===state.dept)&&annualMatchV86({dept:r.dept,machine:r.machineKey})&&!special.has(JSON.stringify([r.orderNo,r.epoch||null]))&&String(r.machineKey||"").trim()!==SPECIAL).map(r=>({...r,machineKey:machineKey(r.dept,r.machineKey)}));
    const keys=new Set(records.map(r=>JSON.stringify([r.orderNo,r.epoch||null])));
-   for(const o of state.orders.filter(o=>!isSpecial(o)&&(state.dept==="全部"||o.dept===state.dept)&&!CLOSED.has(String(o.status||"").trim())&&(orderMonth(o)===x.month||(!x.snap.frozen&&!o._history&&!isDone(o)&&orderMonth(o)<x.month))))if(!keys.has(JSON.stringify([o.no,o.photoEpoch||null])))records.push({orderNo:o.no,epoch:o.photoEpoch||null,dept:o.dept,machineKey:machineKey(o.dept,o.machine),verified:false});
+   for(const o of state.orders.filter(o=>annualMatchV86(o)&&!isSpecial(o)&&(state.dept==="全部"||o.dept===state.dept)&&!CLOSED.has(String(o.status||"").trim())&&(orderMonth(o)===x.month||(!x.snap.frozen&&!o._history&&!isDone(o)&&orderMonth(o)<x.month))))if(!keys.has(JSON.stringify([o.no,o.photoEpoch||null])))records.push({orderNo:o.no,epoch:o.photoEpoch||null,dept:o.dept,machineKey:machineKey(o.dept,o.machine),verified:false});
    const summary=core.monthSummary(records,x.month,x.asOf,core.standardWork);
    months.push({month:x.month,summary});
    for(const row of summary.rows){const key=JSON.stringify([row.orderNo,row.epoch||null]);const v=byOrder.get(key)||{work:0,down:0,workKnown:0,downKnown:0};if(Number.isFinite(row.workMs)){v.work+=row.workMs;v.workKnown++;}if(Number.isFinite(row.productionDowntimeMs)){v.down+=row.productionDowntimeMs;v.downKnown++;}byOrder.set(key,v);}
@@ -571,7 +572,7 @@ function annualDetailsV85(m,t){
 async function exportAnnualV85(format){
  if(annualExportV85||!state.loaded||state.error||state.busy||!annualTimeV85()||annualTimeV85().busy)return;
  const token=reportToken(),revision=reportRevision;if(!token)return;
- const m=annualModelV85(state.orders,state.year,state.dept,()=>true),t=annualTimeModelV85(m),n=m.regular.length;
+ const m=annualModelV85(state.orders,state.year,state.dept,annualMatchV86),t=annualTimeModelV85(m),n=m.regular.length;
  const sections=[{shortTitle:"年度完整工單明細",headers:annualHeadersV85,rows:t.rows,ratios:[.12,.09,.06,.12,.07,.19,.08,.09,.09,.09],color:"#145ca7",note:t.note+"；原登錄工時另列。"}, {shortTitle:"年度計時資料",headers:["月份","停機","維修","狀態"],rows:t.months.map(x=>[x.month,x.summary&&(x.summary.complete||x.summary.rows.length)?timeHoursV58(x.summary.productionMs):"未取得",x.summary&&(x.summary.complete||x.summary.rows.length)?timeHoursV58(x.summary.workMs):"未取得",x.error||(x.summary.complete?"完整":"部分區段")]),ratios:[.2,.2,.2,.4],color:"#145ca7",note:t.note}];
  for(const [shortTitle,headers,rows] of annualAnalysisV86(m,t).sections)sections.push({shortTitle,headers,rows,ratios:headers.map(()=>1/headers.length),color:"#145ca7",note:"依報修年度及目前工單狀態；原登錄工時非實際計時。"});
  const top=rankMachinesByDept(m.regular);
@@ -581,7 +582,13 @@ async function exportAnnualV85(format){
 
 function annualAnalysisV86(m,t){
  const table=(headers,rows)=>'<div class="mr-tablescroll"><table><thead><tr>'+headers.map(v=>'<th>'+esc(v)+'</th>').join("")+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(v=>'<td>'+esc(v)+'</td>').join("")+'</tr>').join("")+'</tbody></table></div>';
+ const prior=annualModelV85(state.orders,String(Number(state.year)-1),state.dept,annualMatchV86), cutoff=state.year===monthNow().slice(0,4)?Number(monthNow().slice(5))-1:12;
+ const ranks=new Map();for(const x of t.months)for(const row of x.summary?.rows||[]){const key=JSON.stringify([row.dept,row.machineKey]);const v=ranks.get(key)||{dept:row.dept||"未登錄",machine:row.machineKey||"未登錄",down:0,work:0,dn:0,wn:0};if(Number.isFinite(row.productionDowntimeMs)){v.down+=row.productionDowntimeMs;v.dn++}if(Number.isFinite(row.workMs)){v.work+=row.workMs;v.wn++}ranks.set(key,v)}
+ const ranking=(key,known)=>[...ranks.values()].filter(v=>v[known]).sort((a,b)=>b[key]-a[key]).slice(0,10).map(v=>[v.dept,v.machine,timeHoursV58(v[key]),v[known]]);
  const sections=[
+ ["去年同期比較（已結束月份；歷史涵蓋未確認）",["期間","今年報修","去年報修"],[[ "1至"+cutoff+"月",m.trend.slice(0,cutoff).reduce((a,b)=>a+b,0),prior.regular.length?prior.trend.slice(0,cutoff).reduce((a,b)=>a+b,0):"未取得或無工單"]]],
+ ["設備停機時間排行（已取得區段）",["廠區","設備識別","停機","有效區段"],ranking("down","dn")],
+ ["設備維修工時排行（已取得區段）",["廠區","設備識別","工時","有效區段"],ranking("work","wn")],
  ["全年月份統計",["月份","報修件數","目前已完成","目前未完成","計時狀態"],m.trend.map((n,i)=>{const month=state.year+"-"+String(i+1).padStart(2,"0"),d=m.done.filter(o=>orderMonth(o)===month).length,x=t.months.find(x=>x.month===month);return [month,month>monthNow()?"尚未到期":n,month>monthNow()?"—":d,month>monthNow()?"—":n-d,x?.summary?(x.summary.complete?"完整":"部分"):month>monthNow()?"尚未到期":"未取得"]})],
  ["廠區年度比較",["廠區","報修","目前已完成","原登錄工時"],countsBy(m.regular,"dept").map(([d,n])=>{const rows=m.regular.filter(o=>reportDept(o)===d),w=originalWorkV72_(rows);return [d,n,rows.filter(isDone).length,w.known?timeHoursV58(w.ms)+"（"+w.known+"/"+n+"筆）":"未登錄"]})],
  ["維修分類統計",["分類","件數"],countsBy(m.regular,"classification")],
@@ -593,14 +600,17 @@ function annualAnalysisV86(m,t){
 }
 function renderAnnualV85(){
  const el=$("mrAnnual"),years=Array.from(new Set([monthNow().slice(0,4),state.year,...state.orders.map(o=>orderMonth(o).slice(0,4)).filter(y=>/^20\d{2}$/.test(y))])).sort().reverse();
- const m=annualModelV85(state.orders,state.year,state.dept,()=>true);
+ const m=annualModelV85(state.orders,state.year,state.dept,annualMatchV86);
  el.innerHTML='<div class="mr-control"><label>年度</label><select id="mrYear" style="font:inherit;padding:10px;border:1px solid #ccd9e5;border-radius:8px;background:white;color:#203d50">'+years.map(y=>'<option '+(y===state.year?'selected':'')+'>'+esc(y)+'</option>').join("")+'</select><label>廠區</label><div class="mr-dept">'+reportDepartments().map(d=>'<button type="button" data-year-dept="'+esc(d)+'" class="'+(d===state.dept?'sel':'')+'">'+esc(d)+'</button>').join("")+'</div><button type="button" class="mr-reload" id="mrYearReload">'+(state.busy?'取消同步':'↻ 更新資料')+'</button></div><div class="mr-notice">'+esc(state.busy?'正在同步資料…':state.error?'資料未確認：'+state.error:!state.loaded?'尚未取得正式資料':'依報修月份歸類；年度計時按已取得區段統計。')+'</div>';
  if(state.loaded&&!state.error&&!state.busy){
  const n=m.regular.length;
  el.insertAdjacentHTML("beforeend",'<div class="mr-kpis">'+kpi("年度設備維修",n,"件","blue","依報修年度")+kpi("已完成",m.done.length,"件","green","目前狀態")+kpi("未完成",n-m.done.length,"件","orange","目前狀態")+kpi("完成率",n?(100*m.done.length/n).toFixed(1):"不適用",n?"%":"","teal","依報修年度")+kpi("通報停機",m.regular.filter(o=>String(o.stop||"").trim()==="是").length,"件","red","非停機時數")+kpi("特殊作業",m.special.length,"件","special","另列統計")+'</div><div class="mr-panel"><h3>全年每月維修件數</h3><div style="display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px">'+m.trend.map((v,i)=>'<div style="text-align:center;padding:8px;background:#edf4fc">'+(i+1)+'月<br><strong>'+v+'</strong></div>').join("")+'</div></div><div class="mr-panels"><div class="mr-panel"><h3>各廠區維修件數</h3>'+panelBars(m.regular)+'</div><div class="mr-panel"><h3>維修類型</h3>'+panelDonut(m.regular)+'</div><div class="mr-panel"><h3>設備維修件數</h3>'+panelTop(m.regular).replaceAll("本月","本年度")+'</div></div>');
  }
  if(state.loaded&&!state.error&&!state.busy){const t=annualTimeModelV85(m);el.insertAdjacentHTML("beforeend",'<div class="mr-control"><button class="mr-reload" style="background:#214e72;margin-left:0" id="mrAnnualPpt" '+(!t.a||t.a.busy?"disabled":"")+'>匯出 PPT</button><button class="mr-reload" style="background:#21684e;margin-left:0" id="mrAnnualPng" '+(!t.a||t.a.busy?"disabled":"")+'>匯出 PNG（4K）</button></div>'+annualAnalysisV86(m,t).html+annualDetailsV85(m,t));$("mrAnnualTime").onclick=loadAnnualTimeV85;$("mrAnnualPrev").onclick=()=>{annualPageV85--;render()};$("mrAnnualNext").onclick=()=>{annualPageV85++;render()};$("mrAnnualPpt").onclick=()=>exportAnnualV85("pptx");$("mrAnnualPng").onclick=()=>exportAnnualV85("png");}
- $("mrYear").onchange=e=>{annualRunV85++;annualDataV85=null;annualPageV85=0;state.year=e.target.value;render()};el.querySelectorAll("[data-year-dept]").forEach(b=>b.onclick=()=>{annualPageV85=0;state.dept=b.dataset.yearDept;state.machine="";state.machineCategory="all";render()});$("mrYearReload").onclick=()=>state.busy?cancelReportReloadV71_():reload();
+ const choices=new Map();for(const o of state.orders){if(isSpecial(o)||orderMonth(o).slice(0,4)!==state.year||(state.dept!=="全部"&&o.dept!==state.dept))continue;if(state.machineCategory!=="all"&&machineCategory(o.machine,"",o.dept)!==state.machineCategory)continue;choices.set(machineKey(o.dept,o.machine),reportDept(o)+"｜"+displayMachine(o));}
+ el.querySelector(".mr-control").insertAdjacentHTML("beforeend",'<div class="mr-machine-control"><label>類別</label><select id="mrAnnualCategory"><option value="all">全部設備類別</option>'+MACHINE_CATEGORIES.map(([k,v])=>'<option value="'+esc(k)+'" '+(state.machineCategory===k?"selected":"")+'>'+esc(v)+'</option>').join("")+'</select><label>機台</label><select id="mrAnnualMachine"><option value="">全部機台</option>'+[...choices].map(([k,v])=>'<option value="'+esc(k)+'" '+(state.machine===k?"selected":"")+'>'+esc(v)+'</option>').join("")+'</select></div>');
+ $("mrAnnualCategory").onchange=e=>{state.machineCategory=e.target.value;state.machine="";annualPageV85=0;render()};$("mrAnnualMachine").onchange=e=>{state.machine=e.target.value;annualPageV85=0;render()};
+ $("mrYear").onchange=e=>{annualRunV85++;annualDataV85=null;annualPageV85=0;state.year=e.target.value;state.machine="";state.machineCategory="all";render()};el.querySelectorAll("[data-year-dept]").forEach(b=>b.onclick=()=>{annualPageV85=0;state.dept=b.dataset.yearDept;state.machine="";state.machineCategory="all";render()});$("mrYearReload").onclick=()=>state.busy?cancelReportReloadV71_():reload();
  if(state.loaded&&!state.error&&!state.busy&&!annualTimeV85()){const year=state.year,rev=reportRevision;Promise.resolve().then(()=>{if(state.reportMode==="year"&&state.year===year&&reportRevision===rev&&!annualTimeV85()&&state.loaded&&!state.error&&!state.busy&&reportToken())loadAnnualTimeV85();});}
 }
 function make(){
