@@ -605,7 +605,10 @@ async function exportAnnualV85(format){
  if(format==="pptx"){
  const all=sections.slice();sections.length=0;
  const pick=(prefix)=>all.find(x=>x.shortTitle.startsWith(prefix));
- for(const prefix of ["廠區年度比較","設備停機時間排行","設備維修工時排行","目前未完成工單"]){const x=pick(prefix);if(x)sections.push({...x,rows:x.rows.slice(0,prefix==="廠區年度比較"?12:5),note:x.note+"；完整資料請至網站查詢。"});}
+ const dept=pick("廠區年度比較");if(dept)sections.push({...dept,rows:dept.rows.slice(0,12),note:dept.note+"；完整資料請至網站查詢。"});
+ const ranks=["設備停機時間排行","設備維修工時排行"].flatMap((p,i)=>(pick(p)?.rows||[]).slice(0,5).map(r=>[i?"維修工時":"設備停機",...r]));
+ sections.push({shortTitle:"重點設備時間排行",headers:["指標","廠區","設備","時間","有效區段"],rows:ranks.length?ranks:[["計時資料未取得","","","",""]],ratios:[.18,.12,.36,.19,.15],color:"#145ca7",note:t.note+"；各指標前五名。"});
+ const pending=pick("目前未完成工單");sections.push({...pending,shortTitle:"年度改善追蹤",rows:pending?.rows.length?pending.rows.slice(0,5):[["無未完成工單","","",""]],note:"目前未完成 "+(n-m.done.length)+" 件；最多列五件，完整清單請至網站查詢。"});
  }else sections.push(...appendixSections);
  const top=rankMachinesByDept(m.regular);
  const model={paper:"A4",title:state.year+"年 設備維修年報",scope:state.dept,fileName:state.year+"_設備維修年報_"+state.dept,stamp:new Date(state.syncedAt).toLocaleString("zh-TW",{timeZone:"Asia/Taipei"}),kpis:[["報修總數",n+" 件","依報修年度"],["已完成",m.done.length+" 件","目前狀態"],["未完成",(n-m.done.length)+" 件","目前狀態"],["完成率",n?(100*m.done.length/n).toFixed(1)+"%":"不適用","依報修年度"],["已取得停機",t.down,t.note],["年度維修工時",t.annualWork,t.annualWorkNote],["產線停線",t.line,t.note],["平均每件維修工時",t.annualAverage,"依有效登錄工單"]],depts:countsBy(m.regular,"dept"),types:countsBy(m.regular,"type"),top:top.slice(0,5),topTotal:top.length,topNote:machineCountNote(top).replace("本月","本年度"),trend:m.trend.map((v,i)=>[(i+1)+"月",v]),specialSummary:specialDeptSummary(m.special),sections};
