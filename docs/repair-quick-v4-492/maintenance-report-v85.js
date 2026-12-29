@@ -531,6 +531,11 @@ async function loadAnnualTimeV85(){
  const previous=annualTimeV85();
  const a=annualDataV85={year,token,revision,busy:true,months:(previous?.months||[]).filter(x=>x.snap&&x.month<monthNow()&&x.snap.frozen)};
  const core=window.RepairTimeV58;
+ const current=timeSnapshotV58;
+ if(core&&current&&current.month===monthNow()&&current.month.slice(0,4)===year&&reportSession===token){
+  const asOf=core.instant(current.asOf);
+  if(Number.isFinite(asOf)&&asOf<=Date.now()+60000&&!a.months.some(x=>x.month===current.month))a.months.push({month:current.month,snap:current,asOf});
+ }
  render();
  try{
  const pending=[];
@@ -538,12 +543,13 @@ async function loadAnnualTimeV85(){
   const month=year+"-"+String(i).padStart(2,"0");if(month>monthNow())break;
   if(!a.months.some(x=>x.month===month))pending.push(month);
  }
+ pending.reverse();
  async function worker(){
   while(valid()&&pending.length){
    const month=pending.shift();
    try{
     if(!core)throw Error("計時模組未載入");
-    const snap=await loadTimeSnapshotV58(token,month,valid);
+    let snap;try{snap=await loadTimeSnapshotV58(token,month,valid)}catch(e){reportGuard(token,valid);if(!/無法連線|逾時|分段讀取不完整/.test(String(e?.message||e)))throw e;snap=await loadTimeSnapshotV58(token,month,valid)}
     reportGuard(token,valid);
     const asOf=core.instant(snap.asOf);
     if(!Number.isFinite(asOf)||asOf>Date.now()+60000||(month<monthNow()&&(!snap.frozen||asOf<core.monthBounds(month)[1])))throw Error("封存截止未確認");
@@ -695,6 +701,7 @@ async function readReportSnapshot(action,requestId,token,valid,deadline,validate
  while(Date.now()<deadline){
   const result=await readReportPart(action,{requestId,part:"meta"},token,valid,deadline);
   if(result.pending){await new Promise(r=>setTimeout(r,Math.min(500,Math.max(1,deadline-Date.now()))));continue}
+  if(result.ok===false)throw Error(String(result.error||"後端查詢失敗"));
   validateMeta(result);
   if(!Number.isInteger(result.parts)||result.parts<0||result.parts>100||!Number.isInteger(result.count)||result.count<0)throw Error("資料索引不完整");
   const parts=[];
