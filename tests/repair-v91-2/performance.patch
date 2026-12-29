@@ -1,0 +1,59 @@
+--- a/Webhook_V84_performance.gs
++++ b/Webhook_V84_performance.gs
+@@ -2186,3 +2186,4 @@
+   if(maxRows<2)sh.insertRowsAfter(1,1);
+-  const ids=sh.getRange(2,1,sh.getMaxRows()-1,1).getDisplayValues();
++  const last=Math.max(1,sh.getLastRow());
++  const ids=last>1?sh.getRange(2,1,last-1,1).getDisplayValues():[];
+   const today=Utilities.formatDate(new Date(),MOBILE_SYNC_CONFIG.TZ,"yyyyMMdd");
+@@ -2216,2 +2217,3 @@
+   }
++  if(!firstBlankRow && last<Math.max(2,maxRows))firstBlankRow=last+1;
+   if(!firstBlankRow){
+@@ -2865,16 +2867,4 @@
+ function mobileSyncSaveRepair_(body) {
+-  mobileSyncTimerAssertNotClosed_(body.orderNo);
+-
+-
+-
+-  const ctx =
+-
+-    mobileSyncFindOrder_(
+-
+-      body.orderNo
+-
+-    );
+-
+-
+-
++  const ctx=mobileSyncFindOrder_(body.orderNo);
++  mobileSyncTimerAssertNotClosed_(body.orderNo,ctx);
+   const sh =
+@@ -4376,8 +4366,14 @@
+   sh.getRange(row,13).setNumberFormat("@").setValue(mobileSyncTimerWorkText_(data.accumulatedMs));
+-  if(nextStatus!==previousStatus)sh.getRange(row,14).setValue(nextStatus);
+-  sh.getRange(row,15).setValue(technician);
+-  if(action==="close"){
+-    if(body.repairType!==undefined)sh.getRange(row,9).setValue(String(body.repairType||""));
+-    if(body.classification!==undefined)sh.getRange(row,10).setValue(String(body.classification||""));
+-    if(body.content!==undefined)sh.getRange(row,16).setValue(String(body.content||""));
++  if(action!=="close"){
++    if(nextStatus!==previousStatus)sh.getRange(row,14).setValue(nextStatus);
++    sh.getRange(row,15).setValue(technician);
++  }else{
++    const first=nextStatus!==previousStatus?14:15;
++    const fields=first===14?[nextStatus,technician]:[technician];
++    if(body.content!==undefined)fields.push(String(body.content||""));
++    sh.getRange(row,first,1,fields.length).setValues([fields]);
++    if(body.repairType!==undefined && body.classification!==undefined){
++      sh.getRange(row,9,1,2).setValues([[String(body.repairType||""),String(body.classification||"")]]);
++    }else if(body.repairType!==undefined)sh.getRange(row,9).setValue(String(body.repairType||""));
++    else if(body.classification!==undefined)sh.getRange(row,10).setValue(String(body.classification||""));
+     if(body.note!==undefined)sh.getRange(row,21).setValue(String(body.note||""));
+@@ -4566,4 +4562,4 @@
+ 
+-function mobileSyncTimerAssertNotClosed_(orderNo){
+-  const ctx=mobileSyncFindOrder_(orderNo);
++function mobileSyncTimerAssertNotClosed_(orderNo,found){
++  const ctx=found||mobileSyncFindOrder_(orderNo);
+   if(String(ctx.sheet.getRange(ctx.row,14).getDisplayValue()).trim()==="已完成")
