@@ -296,7 +296,7 @@ function timeModelV58(){
   const matches=r=>(scope.dept==="全部"||r.dept===scope.dept)&&(!scope.machine||machineKey(r.dept,r.machineKey)===scope.machine);
   const specialKeys=new Set(state.orders.filter(isSpecial).map(o=>JSON.stringify([String(o.no),o.photoEpoch||null])));
   const isSpecialTime=r=>specialKeys.has(JSON.stringify([String(r.orderNo),r.epoch||null]))||String(r.machineKey||"").trim()===SPECIAL;
-  const records=source.records.filter(r=>matches(r)&&!isSpecialTime(r)).map(r=>({...r,machineKey:machineKey(r.dept,r.machineKey)}));
+  const records=source.records.filter(r=>matches(r)&&!isSpecialTime(r)).map(r=>({...r,machineKey:currentMachines().has(r.machineKey)?r.machineKey:machineKey(r.dept,r.machineKey)}));
   const tracked=new Set(records.map(r=>JSON.stringify([r.orderNo,r.epoch])));
   const missing=state.orders.filter(o=>!isSpecial(o)&&sameDept(o)&&sameMachine(o)&&!CLOSED.has(String(o.status||"").trim())&&(orderMonth(o)===scope.month||(!source.frozen&&!o._history&&!isDone(o)&&orderMonth(o)<scope.month))&&!tracked.has(JSON.stringify([o.no,o.photoEpoch||null])));
   for(const o of missing)records.push({orderNo:o.no,epoch:o.photoEpoch||null,dept:o.dept,machineKey:machineKey(o.dept,o.machine),verified:false});
@@ -504,6 +504,13 @@ function applyReportTableLabels(){
  root.querySelectorAll("table").forEach(t=>{const headers=[...t.querySelectorAll("thead th")].map(th=>th.textContent.trim());if(!headers.length)return;t.classList.add("mr-responsive-table");t.querySelectorAll("tbody tr").forEach(tr=>[...tr.cells].forEach((cell,i)=>{if(headers[i])cell.dataset.label=headers[i]}));});
 }
 function applyReportView(mode){state.view=["auto","desktop","mobile"].includes(mode)?mode:"auto";root.dataset.view=state.view;root.querySelectorAll("[data-report-view]").forEach(b=>{const selected=b.dataset.reportView===state.view;b.classList.toggle("sel",selected);b.setAttribute("aria-pressed",String(selected))});try{localStorage.setItem("maintenanceReportView",state.view)}catch(_){} }
+function annualRecordMatchV86(r){
+ if(state.machineCategory==="all"&&!state.machine)return true;
+ const o=state.orders.find(o=>o.no===r.orderNo&&(o.photoEpoch||null)===(r.epoch||null));
+ if(o)return annualMatchV86(o);
+ const catalog=currentMachines(),key=catalog.has(r.machineKey)?r.machineKey:machineKey(r.dept,r.machineKey),entry=catalog.get(key);
+ return (!state.machine||state.machine===key)&&(state.machineCategory==="all"||(entry?.category||machineCategory(r.machineKey,"",r.dept))===state.machineCategory);
+}
 function annualMatchV86(o){return (state.machineCategory==="all"&& !state.machine)||(!isSpecial(o)&&(state.machineCategory==="all"||machineCategory(o.machine,"",o.dept)===state.machineCategory)&&(!state.machine||machineKey(o.dept,o.machine)===state.machine));}
 function annualModelV85(orders,year,dept,match){
  const rows=orders.filter(o=>!CLOSED.has(String(o.status||"").trim())&&orderMonth(o).slice(0,4)===year&&(dept==="全部"||String(o.dept||"").trim()===dept)&&match(o));
@@ -521,13 +528,15 @@ async function loadAnnualTimeV85(){
  const token=reportToken(),year=state.year,revision=reportRevision,run=++annualRunV85;
  if(!token||!state.loaded||state.error||state.busy)return;
  const valid=()=>run===annualRunV85&&revision===reportRevision&&year===state.year&&state.reportMode==="year"&&reportToken()===token;
- const a=annualDataV85={year,token,revision,busy:true,months:[]};
+ const previous=annualTimeV85();
+ const a=annualDataV85={year,token,revision,busy:true,months:(previous?.months||[]).filter(x=>x.snap&&x.month<monthNow()&&x.snap.frozen)};
  const core=window.RepairTimeV58;
  render();
  try{
  for(let i=1;i<=12;i++){
   if(!valid())return;
   const month=year+"-"+String(i).padStart(2,"0");if(month>monthNow())break;
+  if(a.months.some(x=>x.month===month))continue;
   try{
    if(!core)throw Error("計時模組未載入");
    const snap=await loadTimeSnapshotV58(token,month,valid);
@@ -536,6 +545,7 @@ async function loadAnnualTimeV85(){
    if(!Number.isFinite(asOf)||asOf>Date.now()+60000||(month<monthNow()&&(!snap.frozen||asOf<core.monthBounds(month)[1])))throw Error("封存截止未確認");
    a.months.push({month,snap,asOf});
   }catch(e){if(!valid())return;a.months.push({month,error:String(e.message||e)});}
+  a.months.sort((a,b)=>a.month.localeCompare(b.month));
   if(valid())render();
  }
  }finally{a.busy=false;if(valid())render();}
@@ -546,7 +556,7 @@ function annualTimeModelV85(m){
  for(const x of a?.months||[]){
   if(x.error){months.push({month:x.month,error:x.error});continue;}
   try{
-   const records=x.snap.records.filter(r=>(state.dept==="全部"||r.dept===state.dept)&&annualMatchV86({dept:r.dept,machine:r.machineKey})&&!special.has(JSON.stringify([r.orderNo,r.epoch||null]))&&String(r.machineKey||"").trim()!==SPECIAL).map(r=>({...r,machineKey:machineKey(r.dept,r.machineKey)}));
+   const records=x.snap.records.filter(r=>(state.dept==="全部"||r.dept===state.dept)&&annualRecordMatchV86(r)&&!special.has(JSON.stringify([r.orderNo,r.epoch||null]))&&String(r.machineKey||"").trim()!==SPECIAL).map(r=>({...r,machineKey:machineKey(r.dept,r.machineKey)}));
    const keys=new Set(records.map(r=>JSON.stringify([r.orderNo,r.epoch||null])));
    for(const o of state.orders.filter(o=>annualMatchV86(o)&&!isSpecial(o)&&(state.dept==="全部"||o.dept===state.dept)&&!CLOSED.has(String(o.status||"").trim())&&(orderMonth(o)===x.month||(!x.snap.frozen&&!o._history&&!isDone(o)&&orderMonth(o)<x.month))))if(!keys.has(JSON.stringify([o.no,o.photoEpoch||null])))records.push({orderNo:o.no,epoch:o.photoEpoch||null,dept:o.dept,machineKey:machineKey(o.dept,o.machine),verified:false});
    const summary=core.monthSummary(records,x.month,x.asOf,core.standardWork);
