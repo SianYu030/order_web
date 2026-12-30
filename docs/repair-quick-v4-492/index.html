@@ -2970,6 +2970,87 @@ async function relayCommit_(orderNo,epoch,eventId,receipts,createRequestId){
   }
   throw Error("通知已提交，回執尚未確認，請勿重複建立工單");
 }
+// V92.2 - release the form only after the entire batch commits locally.
+const mediaQueueV922=(()=>{
+  const live=new Map(), cards=new Map(), scheduled=new Set();
+  const dbName="repair-media-v922:"+location.pathname.replace(/index\.html$/,"").replace(/\/$/,"");
+  function db(op,key){
+    return new Promise((resolve,reject)=>{
+      const open=indexedDB.open(dbName,1);
+      open.onupgradeneeded=()=>open.result.createObjectStore("jobs",{keyPath:"id"});
+      open.onerror=open.onblocked=()=>reject(Error("無法開啟附件暫存"));
+      open.onsuccess=()=>{
+        const d=open.result;
+        try{
+          const t=d.transaction("jobs",op==="add"||op==="delete"?"readwrite":"readonly");
+          const s=t.objectStore("jobs"),r=op==="getAllKeys"?s.getAllKeys():s[op](key);
+          t.oncomplete=()=>resolve(r.result);
+          t.onabort=()=>reject(t.error);
+        }catch(e){reject(e)}finally{d.close()}
+      };
+    });
+  }
+  function status(id,msg,retry=false){
+    let n=cards.get(id);
+    if(!n){
+      n=document.createElement("div");cards.set(id,n);n.setAttribute("role","status");
+      n.style.cssText="margin:8px 12px;padding:10px;border-radius:10px;font-weight:700;font-size:14px";
+      el("reportMode").before(n);
+    }
+    n.style.background=retry?"#fff0d8":"#edf6f1";n.style.color=retry?"#743b02":"#164938";
+    n.textContent=id.split("|")[0]+" ｜ "+msg;
+    if(retry){
+      const b=document.createElement("button");b.type="button";b.className="backbtn";
+      b.textContent="重試附件";b.onclick=()=>run(id);n.appendChild(b);
+    }
+  }
+  function run(id){
+    if(scheduled.has(id))return;
+    scheduled.add(id);
+    status(id,"已存單，附件排隊中，可繼續操作");
+    navigator.locks.request(dbName,async()=>{
+      const job=await db("get",id);
+      if(!job){cards.get(id)?.remove();cards.delete(id);return}
+      const {no,epoch,layout,kind,mode}=job;
+      const files=live.get(id)||job.files;
+      if(!live.has(id)){
+        const r=await jsonp_("listTestOrders",{},30000);
+        const row=r?.orders?.find(x=>x.no===no);
+        if(r?.spreadsheetId!==EXPECTED_SPREADSHEET_ID||r.backendVersion!==EXPECTED_BACKEND_VERSION||
+           !row||row.photoEpoch!==epoch||(row.mediaLayout===2?2:1)!==layout)
+          throw Error("工單識別未通過");
+      }
+      if(!window.repairDrive?.enabled)throw Error("接收器未就緒");
+      const progress=()=>status(id,"已存單，背景上傳 "+files.length+" 個附件，可繼續操作，請保持網頁開啟");
+      progress();
+      const receipts=await window.repairDrive.uploadFiles(files,no,kind,progress,epoch,layout,mode);
+      if(receipts?.length!==files.length)throw Error("附件回執不足");
+      await db("delete",id);
+      status(id,"✓ 附件已接收");
+      setTimeout(()=>{cards.get(id)?.remove();cards.delete(id)},6000);
+    }).catch(e=>{
+      console.warn("MR_QUEUE",id.split("|")[0],e?.name);
+      status(id,"附件未確認，已暫存，請勿重建工單 ",true);
+    }).finally(()=>{live.delete(id);scheduled.delete(id)});
+  }
+  async function restore(){
+    if(!navigator.locks)return;
+    try{(await db("getAllKeys")).forEach(run)}catch(e){console.warn("MR_QUEUE_READ",e?.name)}
+  }
+  addEventListener("load",()=>setTimeout(restore,1800));
+  addEventListener("online",restore);
+  addEventListener("pageshow",e=>{if(e.persisted)restore()});
+  return async(order,files,kind,mode)=>{
+    if(!navigator.locks||!order?.photoEpoch||!order.no||!files.length||!window.repairDrive?.enabled)return false;
+    const id=order.no+"|"+crypto.randomUUID();
+    try{
+      await db("add",{id,no:order.no,epoch:order.photoEpoch,layout:order.mediaLayout===2?2:1,kind,mode,files});
+    }catch(e){console.warn("MR_QUEUE_FALLBACK",e?.name);return false}
+    live.set(id,files);
+    setTimeout(()=>run(id),0);
+    return true;
+  };
+})();
 const pendingRepairRelays_=new Map();
 function repairRelayKey_(order){return order.no+":"+(order.photoEpoch||"");}
 function repairRelayPending_(order){return pendingRepairRelays_.get(repairRelayKey_(order));}
@@ -2978,6 +3059,13 @@ async function relayRepairMedia_(order,photos,media,eventId){
   eventId="";
   const key=repairRelayKey_(order);
   let pending=pendingRepairRelays_.get(key);
+  if(!pending&&media.length&&await mediaQueueV922(order,media,"維修照片",false)){
+    if(repairState.order===order){
+      clearRepairPhotoSelection_(true);
+      window.repairVideoTestBridge?.clear("repair",true);
+    }
+    return;
+  }
   if(pending&&pending.eventId!==eventId)throw Error("前一筆維修附件尚未確認，請先重試附件歸檔");
   if(!pending){pending={order:{...order},photos:[...photos],media:[...media],eventId,receipts:null};pendingRepairRelays_.set(key,pending);}
   el("retryRepairRelayBtn").hidden=false;
@@ -3004,8 +3092,8 @@ el("retryRepairRelayBtn").onclick=async()=>{
  catch(e){el("saveRepairMsg").textContent="⚠️ 維修附件歸檔仍未確認："+e.message;}
  finally{btn.disabled=false;}
 };
-function clearRepairPhotoSelection_(){
-  window.repairDraftV55?.cancel(repairPhotoFiles);
+function clearRepairPhotoSelection_(keep=false){
+  if(keep!==true)window.repairDraftV55?.cancel(repairPhotoFiles);
   releasePhotoPreviewV73_(el("repairPhotoPreview"));repairPhotoFiles=[];
   el("repairPhoto").value="";
   el("repairPhotoLibrary").value="";
@@ -3121,6 +3209,15 @@ el("submitBtn").onclick=async()=>{
     // Never create a second ticket or retry a LINE notification automatically.
     const mrMs=Math.round(performance.now()-requestStartAt);
     const mediaReady=reportMediaFiles.length>0;
+    if(driveReady&&mediaReady&&(!lineReady||(textModeV58&&data.lineTextV58===true&&data.lineRelayEventId===data.photoEpoch))&&
+       await mediaQueueV922(localOrder,reportMediaFiles,"報修照片",textModeV58?"text-archive-v69":false)){
+      pendingReportMediaRetry=null;
+      clearReportBackgroundV58_();
+      el("success").classList.add("hidden");
+      reset(true);
+      switchMode("report");
+      return;
+    }
     const stage={
       line:lineReady?"準備中":"未啟用",
       media:mediaReady?"等待上傳":"無附件"
@@ -3365,12 +3462,12 @@ window.addEventListener("beforeunload",event=>{
 el("successHomeBtn").onclick=returnHomeAfterReport_;
 el("againBtn").onclick=returnHomeAfterReport_;
 el("resetBtn").onclick=reset;
-function reset(){
+function reset(keep=false){
   cameraContextRevision_++;
   Object.keys(state).forEach(k=>state[k]="");
   el("lineNotify").checked=true;
-  window.repairDraftV55?.cancel(reportPhotoFiles);
-  releasePhotoPreviewV73_(el("photoPreview"));reportPhotoFiles=[];window.repairVideoTestBridge?.clear("report");
+  if(keep!==true)window.repairDraftV55?.cancel(reportPhotoFiles);
+  releasePhotoPreviewV73_(el("photoPreview"));reportPhotoFiles=[];window.repairVideoTestBridge?.clear("report",keep===true);
   el("issue").value="";el("machineSearch").value="";el("photo").value="";el("photoLibrary").value="";el("photoPreview").innerHTML="";el("photoPreview").classList.remove("show");el("photoCount").textContent="";updateIssueMode();
   document.querySelectorAll(".sel").forEach(x=>x.classList.remove("sel"));
   cards.forEach(id=>el(id).classList.add("hidden"));
@@ -3407,8 +3504,8 @@ function show(state){
  const video=entry.video;video.controls=true;video.playsInline=true;video.style.cssText="width:100%;max-height:420px;object-fit:contain;background:#132938;border-radius:8px";
  video.onloadedmetadata=info;video.ondurationchange=info;info();view.appendChild(video);
 }
-function clearVideo(state){
- const files=state.entries.map(x=>x.file);if(files.length)window.repairDraftV55?.cancel(files);
+function clearVideo(state,keep=false){
+ const files=state.entries.map(x=>x.file);if(!keep&&files.length)window.repairDraftV55?.cancel(files);
  state.entries.forEach(dispose);state.entries=[];state.active=0;
  el(state.prefix+"VideoFile").value="";el(state.prefix+"VideoCapture").value="";show(state);
 }
@@ -3434,7 +3531,7 @@ window.repairVideoTestBridge={
  acceptCameraFile(prefix,file,poster,verified){return !!items[prefix]&&!!file&&select(items[prefix],[file],poster,verified);},
  getFile(prefix){const a=items[prefix]?.entries;return a?.[a.length-1]?.file||null;},
  getFiles(prefix){return (items[prefix]?.entries||[]).map(x=>x.file);},
- clear(prefix){if(items[prefix])clearVideo(items[prefix]);},
+ clear(prefix,keep=false){if(items[prefix])clearVideo(items[prefix],keep);},
  showUnavailable(){for(const prefix of ["report","repair"]){const pilot=el(prefix+"VideoPilot");if(!pilot)continue;pilot.hidden=false;const hint=pilot.querySelector(".video-hint");if(hint)hint.textContent="附件接收器尚未確認連線；請保留選取的附件，勿重複送單。";}},
  showAuthorized(){for(const prefix of ["report","repair"]){const pilot=el(prefix+"VideoPilot");if(!pilot)continue;pilot.hidden=false;const hint=pilot.querySelector(".video-hint");if(hint)hint.textContent="可多選影片及分批錄影。每部上限 100 MB；照片及影片每次合計 16 個、300 MB。";}}
 };
