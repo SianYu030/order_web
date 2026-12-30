@@ -2625,11 +2625,12 @@ function reportBackgroundNoticeV58_(message,warning=false,action=null){
 function clearReportBackgroundV58_(){reportBackgroundV58=false;if(reportBackgroundBannerV58)reportBackgroundBannerV58.hidden=true;el('reportMode').inert=false;el('reportBottom').inert=false;}
 function revealVerifiedReportV58_(orderNo,hasMedia){
   reportBackgroundV58=true;el('reportMode').inert=true;el('reportBottom').inert=true;
-  el('reportWaitIcon').hidden=true;el('reportDoneIcon').hidden=false;el('successTitle').textContent='報修工單已建立';el('successText').textContent=hasMedia?'LINE 通知已受理，附件背景處理中。請保持此網頁開啟。':'LINE 通知已受理。';
+  el('reportWaitIcon').hidden=true;el('reportDoneIcon').hidden=false;el('successTitle').textContent='報修工單已建立';el('successText').textContent=hasMedia?'報修成功，附件傳送中。':'報修成功。';
+  el('reportBottom').querySelectorAll('button').forEach(b=>{if(b.textContent.includes('送出中'))b.textContent='附件傳送中…';});
   el('successText').dataset.receipt='background';
   const leave=()=>{if(!reportBackgroundV58||el('orderNo').textContent!==orderNo)return;el('success').classList.add('hidden');switchMode('report');};
   el('successHomeBtn').hidden=false;el('successHomeBtn').disabled=false;
-  reportBackgroundNoticeV58_('✓ '+orderNo+' 工單已建立｜附件背景處理中，請勿關閉網頁。');
+  reportBackgroundNoticeV58_('✓ 報修成功：'+orderNo+'\n附件傳送中，請保持網頁開啟。');
   setTimeout(leave,1000);
 }
 
@@ -3132,7 +3133,7 @@ el("submitBtn").onclick=async()=>{
     el("retryReportMediaLater").hidden=true;
     el("retryReportMediaLater").textContent="稍後補傳到同一筆 MR（不重建工單）";
     // Simple confirmation UI. Stage details remain available in diagnostic storage.
-    function renderReportStages_(){if(reportBackgroundV58){reportBackgroundNoticeV58_("✓ "+data.orderNo+" 工單已建立｜"+stage.media+"；"+stage.line+"。請保持網頁開啟。");return;}renderReportReceiptV39_("busy",mediaReady,stage);}
+    function renderReportStages_(){if(reportBackgroundV58){reportBackgroundNoticeV58_("✓ 報修成功："+data.orderNo+"\n"+(stage.media==="部分失敗，需要補傳"?"附件尚待補傳":stage.media.startsWith("已確認")?"附件已接收":"附件傳送中，請保持網頁開啟。"));return;}renderReportReceiptV39_("busy",mediaReady,stage);}
     renderReportStages_();
     el("success").classList.remove("hidden");
     if(textModeV58&&data.lineTextV58===true&&data.lineRelayEventId===data.photoEpoch&&mediaReady)revealVerifiedReportV58_(data.orderNo,true);
