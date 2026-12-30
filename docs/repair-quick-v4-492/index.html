@@ -1906,7 +1906,8 @@ function repairListMonth_(o){
   return n?n[1]+"-"+n[2]:"";
 }
 function repairListRank_(o){return o.level==="停線"?0:o.stop==="是"?1:o.level==="緊急"?2:3;}
-function repairListReportSort_(a,b){return String(b.no||"").localeCompare(String(a.no||""),"zh-Hant",{numeric:true});}
+const compareRepairV91=new Intl.Collator("zh-Hant",{numeric:true}).compare;
+function repairListReportSort_(a,b){return compareRepairV91(String(b.no||""),String(a.no||""));}
 function repairListModel_(source,view){
   const active=source.filter(o=>o&&!REPAIR_EXCLUDED_STATUSES.has(repairListStatus_(o)));
   const open=active.filter(o=>!repairListDone_(o)),done=active.filter(repairListDone_);
@@ -1915,7 +1916,7 @@ function repairListModel_(source,view){
   const filtered=group.filter(o=>(!view.dept||String(o.dept||"").trim()===view.dept)&&
     (view.tab==="done"?(!view.month||repairListMonth_(o)===view.month):(!view.status||repairListStatus_(o)===view.status))&&
     (!q||[o.no,o.dept,o.machine,o.issue,o.person,o.technician,o.content,o.note].some(v=>String(v||"").toLocaleLowerCase().includes(q))));
-  filtered.sort((a,b)=>view.tab==="done"?repairListReportSort_(a,b):repairListRank_(a)-repairListRank_(b)||String(a.no||"").localeCompare(String(b.no||""),"zh-Hant",{numeric:true}));
+  filtered.sort((a,b)=>view.tab==="done"?repairListReportSort_(a,b):repairListRank_(a)-repairListRank_(b)||compareRepairV91(String(a.no||""),String(b.no||"")));
   const pages=Math.max(1,Math.ceil(filtered.length/repairListPageSize)),page=Math.min(Math.max(0,view.page),pages-1);
   return {open,done,group,filtered,pages,page,show:filtered.slice(page*repairListPageSize,(page+1)*repairListPageSize)};
 }
@@ -1948,15 +1949,16 @@ function renderRepairOrders(){
   window.repairMediaV58?.suspend();
   el("repairListCard").classList.remove("hidden");
   el("repairDetailCard").classList.add("hidden");
+  const {dept,month}=repairListView;
   const sourceOrders=currentOrders(),m0=repairListModel_(sourceOrders,repairListView);
   const done=repairListView.tab==="done";
   repairListView.dept=repairListOptions_(el("repairListDept"),[...new Set(m0.group.map(o=>String(o.dept||"").trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"zh-Hant",{numeric:true})),repairListView.dept,"全部廠區");
   repairListView.month=repairListOptions_(el("repairListMonth"),[...new Set(m0.done.map(repairListMonth_).filter(Boolean))].sort().reverse(),repairListView.month,"全部月份");
-  const m=repairListModel_(sourceOrders,repairListView);repairListView.page=m.page;
+  const m=dept===repairListView.dept&&month===repairListView.month?m0:repairListModel_(sourceOrders,repairListView);repairListView.page=m.page;
   el("repairOpenCount").textContent=m.open.length+" 件";el("repairDoneCount").textContent=m.done.length+" 件";
   el("repairTabOpen").setAttribute("aria-pressed",String(!done));el("repairTabDone").setAttribute("aria-pressed",String(done));
   el("trackOverview").hidden=done;el("repairListMonthWrap").hidden=!done;
-  renderTrackingOverview();
+  renderTrackingOverview(m);
   const openList=el("repairOrderList"),historyList=el("repairHistoryList");
   openList.hidden=done;historyList.hidden=!done;
   openList.replaceChildren();historyList.replaceChildren();
@@ -2259,8 +2261,8 @@ function renderTimeline(){
   const s=repairState.store;if(!s)return;
   el("repairTimeline").innerHTML=s.timeline.slice().reverse().map(x=>'<div class="timeline-item"><div class="timeline-time">'+esc(x.at)+'</div><div class="timeline-title">'+esc(x.title)+'</div><div class="timeline-detail">'+esc(x.detail||"")+'</div></div>').join("");
 }
-function renderTrackingOverview(){
-  const m=repairListModel_(currentOrders(),repairListView),counts={};REPAIR_OPEN_STATUSES.forEach(n=>counts[n]=0);m.open.forEach(o=>{const k=repairListStatus_(o);counts[k]=(counts[k]||0)+1;});
+function renderTrackingOverview(model){
+  const m=model||repairListModel_(currentOrders(),repairListView),counts={};REPAIR_OPEN_STATUSES.forEach(n=>counts[n]=0);m.open.forEach(o=>{const k=repairListStatus_(o);counts[k]=(counts[k]||0)+1;});
   el("trackOverview").innerHTML=REPAIR_OPEN_STATUSES.map(n=>'<button type="button" class="track-box'+(repairListView.status===n?' sel':'')+'" data-list-status="'+esc(n)+'" aria-pressed="'+(repairListView.status===n)+'"><b>'+counts[n]+'</b><span>'+n+'</span></button>').join("");
 }
 function overlap(a,b,s,e){return Math.max(0,Math.min(b,e)-Math.max(a,s));}
@@ -3452,7 +3454,7 @@ document.addEventListener("click",function(ev){
 <script src="./v10_version_gate.js?v=20261214-v81-close-feedback" defer></script>
 <script src="./repair-drive-bridge.js?v=20261211-v73-multiple-attachments" defer></script>
 <script src="./repair-fast-intake-client.js?v=20261206-v56" defer></script>
-<script src="./repair-direct-upload.js?v=20261211-v73-multiple-attachments" defer></script>
+<script src="./repair-direct-upload.js?v=20261229-v91-2" defer></script>
 <script src="./maintenance-ppt.js?v=20261229-v90-a4" defer></script>
 <script src="./repair-time-v58.js?v=20261209-v70-production-downtime" defer></script>
 <script src="./maintenance-report-v85.js?v=20261229-v90-3-compact" defer></script>
