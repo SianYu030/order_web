@@ -3076,7 +3076,7 @@ el("submitBtn").onclick=async()=>{
     // 不得因 Google Drive 尚未授權就阻斷報修或 LINE 文字通知。
     const textModeV58=lineReady&&window.__mrTextV58Ready===true;
     const relaySelection=textModeV58?{lineMode:"relay-v2-text-v58",lineNotify:"1",linePhotoCount:String(reportPhotos.length),lineVideoCount:String(reportMediaFiles.length-reportPhotos.length)}:relaySelection_(reportPhotos,reportMediaFiles,lineReady,"");
-    if(relaySelection.lineMode==="relay-v2")window.repairDraftV55?.prepare(reportMediaFiles);
+    if(driveReady&&reportMediaFiles.length)window.repairDraftV55?.prepare(reportMediaFiles);
     const orderRequest=jsonp_("createMobileReportTest",{
       dept:state.dept,
       person:state.person,
