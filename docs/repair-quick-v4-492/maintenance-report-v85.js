@@ -91,13 +91,16 @@ function equipmentRank(x){
  if(x.category==="drill"){if(/六面鑽單機/.test(n))return 1;if(/工作站/.test(n))return 2;if(/ABD/i.test(n))return 3;if(/CNC/i.test(n))return 4;if(/鉸[鏈鍊]/.test(n))return 5;}
  return 100;
 }
+let renderCatalogV924=null,renderScopeV924=false;
 function currentMachines(){
+ if(renderScopeV924&&renderCatalogV924)return renderCatalogV924;
  const map=new Map();
  if(typeof DATA!=="undefined")for(const [dept,entry] of Object.entries(DATA))for(const [area,group] of Object.entries(entry.areas||{}))for(const name of group){
   if(!name||name===SPECIAL)continue;
   const key=machineKey(dept,name),master=deviceMasterMatch(dept,name);
   if(!map.has(key)){const label=master?.name||String(name).trim();map.set(key,{key,dept,name:label,area,category:machineCategory(label,area,dept),deviceId:master?.id||"",count:0,current:true});}
  }
+ if(renderScopeV924)renderCatalogV924=map;
  return map;
 }
 function reportMachine(o,catalog){
@@ -106,7 +109,7 @@ function reportMachine(o,catalog){
 }
 function sameMachine(o){return !state.machine||(!isSpecial(o)&&reportMachine(o,currentMachines()).key===state.machine)}
 function machineOptions(){
- const catalog=currentMachines(),map=new Map([...catalog].filter(([,x])=>sameDept({dept:x.dept})));
+ const catalog=currentMachines(),map=new Map([...catalog].filter(([,x])=>sameDept({dept:x.dept})).map(([k,x])=>[k,{...x}]));
  for(const o of state.orders){
   if(!o||isSpecial(o)||CLOSED.has(String(o.status||"").trim())||!sameDept(o))continue;
   const entry=reportMachine(o,catalog),item=map.get(entry.key)||{...entry};item.count++;map.set(entry.key,item);
@@ -450,6 +453,11 @@ async function exportPpt(format="pptx"){
  }
 }
 function render(){
+ const outer=renderScopeV924;
+ if(!outer){renderScopeV924=true;renderCatalogV924=null;}
+ try{return renderBodyV924();}finally{if(!outer){renderScopeV924=false;renderCatalogV924=null;}}
+}
+function renderBodyV924(){
  if(!root||!$("mrAnnual")||!$("mrMonthlyBody"))return;
  $("mrAnnual").hidden=state.reportMode!=="year";$("mrMonthlyBody").hidden=state.reportMode==="year";root.querySelectorAll("[data-report-period]").forEach(b=>{b.classList.toggle("sel",b.dataset.reportPeriod===state.reportMode);b.setAttribute("aria-pressed",String(b.dataset.reportPeriod===state.reportMode))});
  if(state.reportMode==="year"){renderAnnualV85();return;}
