@@ -808,6 +808,8 @@ window.maintenanceReport={
   if(!token){this.clear();make();state.error="請重新登入維修工作台";render();return}
   if(token!==reportSession){this.clear();reportSession=token}
   loader=options;make();render();
+  // Reuse only the same authenticated session, briefly; explicit refresh always reloads.
+  if(state.loaded&&!state.error&&!state.busy&&Date.now()-state.syncedAt<15000)return;
   void reload();
  },
  refreshMaster(){if(initialised&&root&&!state.busy)render();},
